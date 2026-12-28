@@ -1,1 +1,3 @@
 pytest-homeassistant-custom-component
+# habluetooth 10 a retiré recover_adapter, que les fixtures de 0.13.375 simulent encore.
+habluetooth<10
