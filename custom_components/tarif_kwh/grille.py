@@ -175,19 +175,6 @@ _COULEURS = {
     "rouge": "rouge",
     "red": "rouge",
 }
-
-
-def normaliser_couleur(etat: str | None) -> str | None:
-    """Ramène l'état d'une entité Tempo (« bleu », « Blue », « blanc »…) à bleu/blanc/rouge."""
-    if not etat:
-        return None
-    texte = etat.strip().lower()
-    for mot, couleur in _COULEURS.items():
-        if mot in texte:
-            return couleur
-    return None
-
-
 _EMOJIS = {"🔵": "bleu", "⚪": "blanc", "🔴": "rouge"}
 _JOUR_TEMPO = "jour tempo "
 
@@ -231,19 +218,16 @@ def normaliser_pointe(etat: str | None) -> bool | None:
     return None
 
 
-# À 6h, l'entité Tempo peut encore donner la couleur de la veille : on lui laisse 5 minutes.
-DEBUT_LECTURE_TEMPO = time(6, 5)
+def jour_tempo(maintenant: datetime) -> date:
+    """Jour Tempo en cours : il va de 6h à 6h."""
+    return (maintenant - timedelta(hours=6)).date()
 
 
-def fenetre_valeur(option: str, maintenant: datetime) -> tuple[date, datetime, datetime]:
-    """Jour dont on cherche la valeur (couleur Tempo ou pointe EJP), et période où la lire.
+def fenetre_ejp(maintenant: datetime) -> tuple[date, datetime, datetime]:
+    """Jour dont on cherche l'indicateur de pointe EJP, et période où le lire.
 
-    Tempo : jour de 6h à 6h, lu à partir de 6h05 (de 6h à 6h05, le début est donc à venir).
-    EJP : jour calendaire ; de 0h à 1h, la veille, dont la pointe court encore.
+    Jour calendaire ; de 0h à 1h, la veille, dont la pointe court encore.
     """
-    if option == "tempo":
-        jour = (maintenant - timedelta(hours=6)).date()
-        return jour, datetime.combine(jour, DEBUT_LECTURE_TEMPO, tzinfo=maintenant.tzinfo), maintenant
     jour = maintenant.date() if maintenant.hour >= 1 else maintenant.date() - timedelta(days=1)
     debut = datetime.combine(jour, time(0), tzinfo=maintenant.tzinfo)
     fin = datetime.combine(jour + timedelta(days=1), time(0), tzinfo=maintenant.tzinfo)

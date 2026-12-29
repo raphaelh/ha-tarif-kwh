@@ -32,6 +32,7 @@ from .const import (
     TOUTES_PUISSANCES,
     reglages,
 )
+from .rte_tempo import DOMAINE_RTE_TEMPO, URL_RTE_TEMPO, calendrier_rte_tempo
 
 TITRE = "Tarif kWh"
 
@@ -56,9 +57,6 @@ def _selecteur_puissance() -> SelectSelector:
     )
 
 
-# Le champ propre à l'option, sur un second écran. Base n'en a pas ; HP/HC a ses propres écrans d'horaires.
-CHAMP_PAR_OPTION = {"tempo": CONF_COULEUR_TEMPO, "ejp": CONF_POINTE_EJP}
-
 # Préfixe des champs de chaque écran d'horaires -> réglage enregistré.
 HORAIRES_ANNEE = {"": CONF_HEURES_CREUSES}
 HORAIRES_SAISONS = {"ete_": CONF_HEURES_CREUSES, "hiver_": CONF_HEURES_CREUSES_HIVER}
@@ -73,17 +71,10 @@ def _schema_contrat(defauts: dict[str, Any]) -> vol.Schema:
     )
 
 
-def _selecteur_champ(champ: str):
-    if champ == CONF_COULEUR_TEMPO:
-        return EntitySelector(EntitySelectorConfig(domain=["calendar", "sensor", "select", "input_select"]))
-    return EntitySelector(
-        EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean", "input_select"])
-    )
-
-
-def _schema_option(champ: str, defauts: dict[str, Any]) -> vol.Schema:
+def _schema_entite(champ: str, proposee: str | None, filtre: EntitySelectorConfig) -> vol.Schema:
+    """Un seul champ, facultatif : l'entité à suivre."""
     return vol.Schema(
-        {vol.Optional(champ, description={"suggested_value": defauts.get(champ)}): _selecteur_champ(champ)}
+        {vol.Optional(champ, description={"suggested_value": proposee}): EntitySelector(filtre)}
     )
 
 
@@ -167,12 +158,6 @@ class _Etapes:
         defauts = {**self._defauts(), **(user_input or {})}
         return self.async_show_form(step_id=step_id, data_schema=_schema_contrat(defauts), errors=erreurs)
 
-    async def _etape_option(self, option: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
-        champ = CHAMP_PAR_OPTION[option]
-        if user_input is not None:
-            return self._terminer(_complet(self._contrat, {champ: user_input.get(champ) or None}))
-        return self.async_show_form(step_id=option, data_schema=_schema_option(champ, self._defauts()))
-
     async def _etape_horaires(
         self, step_id: str, prefixes: dict[str, str], user_input: dict[str, Any] | None
     ) -> ConfigFlowResult:
@@ -192,10 +177,44 @@ class _Etapes:
         )
 
     async def async_step_tempo(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._etape_option("tempo", user_input)
+        """Calendrier de RTE Tempo, présélectionné ; aucune autre entité n'est acceptée."""
+        propose = calendrier_rte_tempo(self.hass, self._defauts().get(CONF_COULEUR_TEMPO))
+        if propose is None:
+            return await self.async_step_tempo_absent()
+        erreurs: dict[str, str] = {}
+        if user_input is not None:
+            choisi = user_input.get(CONF_COULEUR_TEMPO) or None
+            if choisi is None or calendrier_rte_tempo(self.hass, choisi) == choisi:
+                return self._terminer(_complet(self._contrat, {CONF_COULEUR_TEMPO: choisi}))
+            erreurs[CONF_COULEUR_TEMPO] = "calendrier_invalide"
+        filtre = EntitySelectorConfig(integration=DOMAINE_RTE_TEMPO, domain=["calendar"])
+        return self.async_show_form(
+            step_id="tempo",
+            data_schema=_schema_entite(CONF_COULEUR_TEMPO, propose, filtre),
+            errors=erreurs,
+        )
+
+    async def async_step_tempo_absent(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """RTE Tempo n'est pas installé : le dire, avec le lien, et continuer sans couleur du jour."""
+        if user_input is not None:
+            # Un réglage déjà enregistré est gardé : « Prix actuel » reste, inconnu, jusqu'au retour de RTE Tempo.
+            enregistre = self._defauts().get(CONF_COULEUR_TEMPO)
+            return self._terminer(_complet(self._contrat, {CONF_COULEUR_TEMPO: enregistre}))
+        return self.async_show_form(
+            step_id="tempo_absent",
+            data_schema=vol.Schema({}),
+            description_placeholders={"url": URL_RTE_TEMPO},
+        )
 
     async def async_step_ejp(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        return await self._etape_option("ejp", user_input)
+        if user_input is not None:
+            pointe = user_input.get(CONF_POINTE_EJP) or None
+            return self._terminer(_complet(self._contrat, {CONF_POINTE_EJP: pointe}))
+        filtre = EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean", "input_select"])
+        return self.async_show_form(
+            step_id="ejp",
+            data_schema=_schema_entite(CONF_POINTE_EJP, self._defauts().get(CONF_POINTE_EJP), filtre),
+        )
 
     async def async_step_hphc(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         return self.async_show_menu(step_id="hphc", menu_options=["hphc_annee", "hphc_saisons"])

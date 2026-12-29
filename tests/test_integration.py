@@ -6,6 +6,7 @@ import pytest
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import State, SupportsResponse
+from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import (
@@ -17,6 +18,7 @@ from pytest_homeassistant_custom_component.common import (
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
 
 from custom_components.tarif_kwh.const import DOMAIN
+from custom_components.tarif_kwh.rte_tempo import calendrier_rte_tempo
 
 URL = "https://raphaelh.github.io/tarif-kwh/tempo.json"
 URL_ETAT = "https://raphaelh.github.io/tarif-kwh/etat.json"
@@ -94,33 +96,6 @@ async def test_capteurs_prix(hass, aioclient_mock, tempo_json):
     assert float(_etat(hass, entry, "prix_rouge_hp").state) == p6["prix_ttc"]["rouge_hp"]
     assert float(_etat(hass, entry, "abonnement").state) == p6["abonnement_ttc"]
     assert len(_appels(aioclient_mock)) == 1
-
-
-async def test_prix_actuel_tempo(hass, aioclient_mock, tempo_json, freezer):
-    await hass.config.async_set_time_zone("Europe/Paris")
-    freezer.move_to("2026-11-23 11:00:00+00:00")  # 12h00 à Paris : heures pleines
-    aioclient_mock.get(URL, json=tempo_json)
-    hass.states.async_set("sensor.couleur_tempo", "Blanc")
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
-    etat = _etat(hass, entry, "prix_actuel")
-    assert float(etat.state) == p6["blanc_hp"]
-    assert etat.attributes["periode"] == "blanc_hp"
-
-    hass.states.async_set("sensor.couleur_tempo", "rouge")
-    await hass.async_block_till_done()
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
-
-    freezer.move_to("2026-11-23 22:30:00+00:00")  # 23h30 à Paris : heures creuses
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hc"]
-
-    # Entité indisponible : la couleur ne change pas pendant le jour Tempo, on garde la dernière.
-    hass.states.async_set("sensor.couleur_tempo", "unavailable")
-    await hass.async_block_till_done()
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hc"]
 
 
 async def test_pas_de_prix_actuel_sans_couleur(hass, aioclient_mock, tempo_json):
@@ -385,7 +360,7 @@ async def test_config_flow_base_un_seul_ecran(hass):
 
 @pytest.mark.parametrize(
     ("option", "puissance", "champ", "valeur"),
-    [("tempo", "18", "couleur_tempo", "sensor.couleur_tempo"), ("ejp", "9", "pointe_ejp", "binary_sensor.ejp")],
+    [("ejp", "9", "pointe_ejp", "binary_sensor.ejp")],
 )
 async def test_config_flow_second_ecran(hass, option, puissance, champ, valeur):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
@@ -397,23 +372,6 @@ async def test_config_flow_second_ecran(hass, option, puissance, champ, valeur):
     attendu = {"option": option, "puissance": puissance, "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None, "heures_creuses_hiver": None}
     attendu[champ] = valeur
     assert r["data"] == attendu
-
-
-async def test_options_flow_vider_un_reglage(hass, aioclient_mock, tempo_json):
-    aioclient_mock.get(URL, json=tempo_json)
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    r = await hass.config_entries.options.async_init(entry.entry_id)
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "tempo", "puissance": "6"})
-    assert r["step_id"] == "tempo"
-    # La valeur actuelle est proposée ; l'utilisateur la vide.
-    cle = next(iter(r["data_schema"].schema))
-    assert cle.description == {"suggested_value": "sensor.couleur_tempo"}
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {})
-    assert r["type"] == "create_entry"
-    assert r["data"] == {"option": "tempo", "puissance": "6", "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None, "heures_creuses_hiver": None}
-    await hass.async_block_till_done()
-    assert {**entry.data, **entry.options}["couleur_tempo"] is None
 
 
 async def test_pas_de_prix_actuel_ejp_sans_entite(hass, aioclient_mock, ejp_json):
@@ -516,34 +474,6 @@ async def test_ejp_0h_1h_sans_observation_inconnu(hass, aioclient_mock, ejp_json
     assert _etat(hass, entry, "prix_actuel").state == "unknown"
 
 
-async def test_tempo_inconnu_si_aucune_valeur_du_jour(hass, aioclient_mock, tempo_json, freezer):
-    """Entité indisponible dès le départ, ni mémoire ni historique : inconnu, jamais un prix deviné."""
-    await hass.config.async_set_time_zone("Europe/Paris")
-    freezer.move_to("2026-11-23 11:00:00+00:00")
-    aioclient_mock.get(URL, json=tempo_json)
-    hass.states.async_set("sensor.couleur_tempo", "unavailable")
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    assert _etat(hass, entry, "prix_actuel").state == "unknown"
-
-
-async def test_tempo_relit_la_couleur_dans_l_historique(recorder_mock, hass, aioclient_mock, tempo_json, freezer):
-    """Au démarrage, l'entité couleur est souvent indisponible : l'enregistreur donne la couleur du jour."""
-    await hass.config.async_set_time_zone("Europe/Paris")
-    aioclient_mock.get(URL, json=tempo_json)
-    freezer.move_to("2026-11-23 07:00:00+00:00")  # 8h Paris : jour Tempo du 23
-    hass.states.async_set("sensor.couleur_tempo", "Rouge")
-    await async_wait_recording_done(hass)
-    freezer.move_to("2026-11-23 11:00:00+00:00")  # 12h
-    hass.states.async_set("sensor.couleur_tempo", "unavailable")
-    await async_wait_recording_done(hass)
-
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
-
-
 async def test_ejp_0h_1h_relit_la_veille_dans_l_historique(recorder_mock, hass, aioclient_mock, ejp_json, freezer):
     """Installation ou redémarrage à 0h30, sans valeur retenue : la veille vient de l'historique."""
     await hass.config.async_set_time_zone("Europe/Paris")
@@ -562,46 +492,6 @@ async def test_ejp_0h_1h_relit_la_veille_dans_l_historique(recorder_mock, hass, 
     entry = _ejp_avec_entite()
     await _installer(hass, entry)
     assert float(_etat(hass, entry, "prix_actuel").state) == p["pointe"]
-
-
-async def test_tempo_attend_6h05_pour_lire_la_nouvelle_couleur(hass, aioclient_mock, tempo_json, freezer):
-    """À 6h, l'entité peut encore donner la couleur de la veille : inconnu jusqu'à 6h05."""
-    await hass.config.async_set_time_zone("Europe/Paris")
-    aioclient_mock.get(URL, json=tempo_json)
-    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
-    freezer.move_to("2026-11-24 04:59:00+00:00")  # 5h59 Paris : encore le jour Tempo du 23
-    hass.states.async_set("sensor.couleur_tempo", "Bleu")
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["bleu_hc"]
-
-    freezer.move_to("2026-11-24 05:00:00+00:00")  # 6h00 : couleur pas encore mise à jour
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert _etat(hass, entry, "prix_actuel").state == "unknown"
-
-    freezer.move_to("2026-11-24 05:00:30+00:00")
-    hass.states.async_set("sensor.couleur_tempo", "Rouge")
-    freezer.move_to("2026-11-24 05:05:00+00:00")  # 6h05
-    async_fire_time_changed(hass)
-    await hass.async_block_till_done()
-    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
-
-
-async def test_tempo_ignore_l_historique_d_avant_6h(recorder_mock, hass, aioclient_mock, tempo_json, freezer):
-    """Home Assistant arrêté à 6h : la dernière couleur enregistrée est celle de la veille, on ne la reprend pas."""
-    await hass.config.async_set_time_zone("Europe/Paris")
-    aioclient_mock.get(URL, json=tempo_json)
-    freezer.move_to("2026-11-24 04:00:00+00:00")  # 5h Paris : jour Tempo du 23
-    hass.states.async_set("sensor.couleur_tempo", "Bleu")
-    await async_wait_recording_done(hass)
-    freezer.move_to("2026-11-24 11:00:00+00:00")  # 12h : jour Tempo du 24
-    hass.states.async_set("sensor.couleur_tempo", "unavailable")
-    await async_wait_recording_done(hass)
-
-    entry = _entree(couleur_tempo="sensor.couleur_tempo")
-    await _installer(hass, entry)
-    assert _etat(hass, entry, "prix_actuel").state == "unknown"
 
 
 async def test_ejp_ignore_l_historique_d_avant_la_veille(recorder_mock, hass, aioclient_mock, ejp_json, freezer):
@@ -640,6 +530,12 @@ async def test_ejp_relit_une_bascule_de_minuit(recorder_mock, hass, aioclient_mo
 CALENDRIER = "calendar.rte_tempo_calendrier"
 
 
+def _enregistrer_calendrier(hass, integration="rtetempo", nom="rte_tempo_calendrier", **extra):
+    return er.async_get(hass).async_get_or_create(
+        "calendar", integration, f"{integration}_{nom}", suggested_object_id=nom, **extra
+    ).entity_id
+
+
 @pytest.fixture
 def calendrier(hass):
     """Calendrier de RTE Tempo simulé : couleurs par date de début, modifiables par le test."""
@@ -654,6 +550,7 @@ def calendrier(hass):
         return {CALENDRIER: {"events": evenements}}
 
     hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    _enregistrer_calendrier(hass)
     hass.states.async_set(CALENDRIER, "on")
     return couleurs
 
@@ -713,7 +610,7 @@ async def test_calendrier_tempo_couleur_manquante_puis_publiee(
 
 
 async def test_calendrier_tempo_espace_les_essais(hass, aioclient_mock, tempo_json, freezer, calendrier):
-    """Calendrier sans couleur (agenda choisi par erreur) : chaque minute, puis toutes les 10 minutes."""
+    """Calendrier sans couleur (clé d'API expirée par exemple) : chaque minute, puis toutes les 10 minutes."""
     await hass.config.async_set_time_zone("Europe/Paris")
     aioclient_mock.get(URL, json=tempo_json)
     debut = datetime(2026, 11, 24, 11, 0, tzinfo=UTC)  # 12h Paris
@@ -807,6 +704,7 @@ async def test_calendrier_tempo_lecture_en_erreur(hass, aioclient_mock, tempo_js
         raise HomeAssistantError("panne")
 
     hass.services.async_register("calendar", "get_events", en_panne, supports_response=SupportsResponse.ONLY)
+    _enregistrer_calendrier(hass)
     hass.states.async_set(CALENDRIER, "on")
     freezer.move_to("2026-11-24 11:00:00+00:00")
     entry = _entree(couleur_tempo=CALENDRIER)
@@ -814,12 +712,121 @@ async def test_calendrier_tempo_lecture_en_erreur(hass, aioclient_mock, tempo_js
     assert _etat(hass, entry, "prix_actuel").state == "unknown"
 
 
-async def test_config_flow_accepte_un_calendrier_tempo(hass):
+async def test_detection_du_calendrier_rte_tempo(hass):
+    assert calendrier_rte_tempo(hass) is None
+    _enregistrer_calendrier(hass, "google", "agenda")
+    er.async_get(hass).async_get_or_create("sensor", "rtetempo", "couleur")
+    _enregistrer_calendrier(hass, nom="inactif", disabled_by=er.RegistryEntryDisabler.USER)
+    assert calendrier_rte_tempo(hass) is None
+    _enregistrer_calendrier(hass)
+    assert calendrier_rte_tempo(hass) == CALENDRIER
+    # Le réglage enregistré prime s'il convient, sinon le premier calendrier de RTE Tempo.
+    second = _enregistrer_calendrier(hass, nom="second")
+    assert calendrier_rte_tempo(hass, second) == second
+    for autre in ("calendar.agenda", "calendar.inactif", "calendar.disparu", "sensor.rte_tempo_couleur_actuelle"):
+        assert calendrier_rte_tempo(hass, autre) == CALENDRIER
+    er.async_get(hass).async_remove(second)
+    er.async_get(hass).async_update_entity(CALENDRIER, new_entity_id="calendar.renomme")
+    assert calendrier_rte_tempo(hass) == "calendar.renomme"
+
+
+async def _ecran_tempo(hass):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "tempo", "puissance": "6"})
+    return await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "tempo", "puissance": "6"})
+
+
+async def test_config_flow_tempo_preselectionne_le_calendrier(hass):
+    _enregistrer_calendrier(hass)
+    _enregistrer_calendrier(hass, "google", "agenda")
+    r = await _ecran_tempo(hass)
+    assert r["step_id"] == "tempo"
+    ((cle, selecteur),) = r["data_schema"].schema.items()
+    assert cle == "couleur_tempo" and cle.description == {"suggested_value": CALENDRIER}
+    assert selecteur.config["integration"] == "rtetempo" and selecteur.config["domain"] == ["calendar"]
+
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(r["flow_id"], {"couleur_tempo": "sensor.couleur"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"couleur_tempo": "calendar.agenda"})
+    assert r["errors"] == {"couleur_tempo": "calendrier_invalide"}
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"couleur_tempo": CALENDRIER})
     assert r["type"] == "create_entry"
     assert r["data"]["couleur_tempo"] == CALENDRIER
+
+
+async def test_config_flow_tempo_sans_rte_tempo(hass):
+    r = await _ecran_tempo(hass)
+    assert r["type"] == "form" and r["step_id"] == "tempo_absent"
+    assert not r["data_schema"].schema
+    assert r["description_placeholders"] == {"url": "https://github.com/hekmon/rtetempo"}
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {})
+    assert r["type"] == "create_entry"
+    assert r["data"]["couleur_tempo"] is None
+
+
+async def test_options_tempo_remplacer_puis_vider(hass, aioclient_mock, tempo_json):
+    """Un ancien capteur est remplacé par le calendrier dans le formulaire ; le champ peut être vidé."""
+    aioclient_mock.get(URL, json=tempo_json)
+    _enregistrer_calendrier(hass)
+    entry = _entree(couleur_tempo="sensor.couleur_tempo")
+    await _installer(hass, entry)
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "tempo", "puissance": "6"})
+    assert next(iter(r["data_schema"].schema)).description == {"suggested_value": CALENDRIER}
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {})
+    assert r["type"] == "create_entry"
+    assert r["data"]["couleur_tempo"] is None
+    await hass.async_block_till_done()
+    reg = er.async_get(hass)
+    assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_prix_actuel") is None
+
+
+async def test_options_tempo_sans_rte_tempo_garde_prix_actuel(hass, aioclient_mock, tempo_json):
+    """Changer la puissance pendant que RTE Tempo manque ne supprime pas « Prix actuel »."""
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "tempo", "puissance": "9"})
+    assert r["step_id"] == "tempo_absent"
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {})
+    assert r["data"]["couleur_tempo"] == CALENDRIER
+    await hass.async_block_till_done()
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+
+async def test_ancien_capteur_tempo_remplace_par_le_calendrier(
+    hass, aioclient_mock, tempo_json, freezer, calendrier
+):
+    """Réglage d'avant : la couleur vient du calendrier, pas du capteur, sans rien ressaisir."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    freezer.move_to("2026-11-24 11:00:00+00:00")
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    hass.states.async_set("sensor.couleur_tempo", "Bleu")
+    entry = _entree(couleur_tempo="sensor.couleur_tempo")
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
+
+
+async def test_ancien_capteur_tempo_sans_rte_tempo_puis_installe(
+    hass, aioclient_mock, tempo_json, freezer, calendrier
+):
+    """Sans calendrier : inconnu, mais l'entité reste ; RTE Tempo installé ensuite est trouvé sans redémarrer."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    freezer.move_to("2026-11-24 11:00:00+00:00")
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    er.async_get(hass).async_remove(CALENDRIER)
+    hass.states.async_set("sensor.couleur_tempo", "Bleu")
+    entry = _entree(couleur_tempo="sensor.couleur_tempo")
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+    hass.states.async_remove(CALENDRIER)
+    _enregistrer_calendrier(hass)
+    hass.states.async_set(CALENDRIER, "on")
+    await _a(hass, freezer, "2026-11-24 11:01:00+00:00")
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
 
 
 async def test_changer_la_puissance_garde_les_identifiants(hass, aioclient_mock, tempo_json):

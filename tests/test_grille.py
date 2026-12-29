@@ -141,15 +141,6 @@ def test_dans_plages_minuit(grille_mod):
     assert not grille_mod.dans_plages(time(21, 59), nuit)
 
 
-def test_normaliser_couleur(grille_mod):
-    assert grille_mod.normaliser_couleur("Bleu") == "bleu"
-    assert grille_mod.normaliser_couleur("blue") == "bleu"
-    assert grille_mod.normaliser_couleur("WHITE") == "blanc"
-    assert grille_mod.normaliser_couleur("Jour Rouge") == "rouge"
-    for inconnu in ("unknown", "unavailable", "", None):
-        assert grille_mod.normaliser_couleur(inconnu) is None
-
-
 def test_periode_courante(grille_mod):
     tempo_hc = grille_mod.parse_plages("22:00-06:00")
     f = grille_mod.periode_courante
@@ -200,11 +191,9 @@ PARIS = ZoneInfo("Europe/Paris")
         (datetime(2027, 10, 31, 6, 5), date(2027, 10, 31)),
     ],
 )
-def test_fenetre_tempo(grille_mod, maintenant, jour):
-    """Jour Tempo de 6h à 6h, dont la couleur n'est lue qu'à partir de 6h05."""
-    maintenant = maintenant.replace(tzinfo=PARIS)
-    debut = datetime(jour.year, jour.month, jour.day, 6, 5, tzinfo=PARIS)
-    assert grille_mod.fenetre_valeur("tempo", maintenant) == (jour, debut, maintenant)
+def test_jour_tempo(grille_mod, maintenant, jour):
+    """Jour Tempo de 6h à 6h."""
+    assert grille_mod.jour_tempo(maintenant.replace(tzinfo=PARIS)) == jour
 
 
 def test_fenetre_ejp(grille_mod):
@@ -212,9 +201,9 @@ def test_fenetre_ejp(grille_mod):
     minuit_23 = datetime(2026, 11, 23, tzinfo=PARIS)
     minuit_24 = datetime(2026, 11, 24, tzinfo=PARIS)
     midi = datetime(2026, 11, 23, 12, tzinfo=PARIS)
-    assert grille_mod.fenetre_valeur("ejp", midi) == (date(2026, 11, 23), minuit_23, midi)
+    assert grille_mod.fenetre_ejp(midi) == (date(2026, 11, 23), minuit_23, midi)
     nuit = datetime(2026, 11, 24, 0, 30, tzinfo=PARIS)
-    assert grille_mod.fenetre_valeur("ejp", nuit) == (date(2026, 11, 23), minuit_23, minuit_24)
+    assert grille_mod.fenetre_ejp(nuit) == (date(2026, 11, 23), minuit_23, minuit_24)
 
 
 def test_est_hiver(grille_mod):

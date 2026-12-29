@@ -13,11 +13,15 @@
         "title": "Couleur du jour Tempo",
         "description": "Pour le capteur « Prix actuel ». Les heures creuses Tempo (22 h – 6 h) sont déjà connues.",
         "data": {
-          "couleur_tempo": "Entité donnant la couleur du jour Tempo (facultatif)"
+          "couleur_tempo": "Calendrier de RTE Tempo (facultatif)"
         },
         "data_description": {
-          "couleur_tempo": "De préférence le calendrier de RTE Tempo. Sinon, une entité aux états bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
+          "couleur_tempo": "Il est déjà sélectionné : il suffit de valider. Sans lui, pas de capteur « Prix actuel »."
         }
+      },
+      "tempo_absent": {
+        "title": "RTE Tempo n'est pas installé",
+        "description": "Le capteur « Prix actuel » a besoin de la couleur du jour, donnée par le calendrier de l'intégration [RTE Tempo]({url}) (gratuite, à installer par HACS). Vous pouvez valider sans attendre : les prix de chaque couleur sont disponibles. Une fois RTE Tempo installé, ouvrez « Configurer » sur Tarif kWh pour choisir son calendrier."
       },
       "ejp": {
         "title": "Jours de pointe EJP",
@@ -64,6 +68,7 @@
     },
     "error": {
       "puissance_invalide": "Cette puissance n'existe pas pour cette option.",
+      "calendrier_invalide": "Choisissez le calendrier de l'intégration RTE Tempo.",
       "plage_incomplete": "Indiquez le début et la fin de cette plage, ou videz les deux.",
       "total_invalide": "Le total doit faire 8 heures par jour, sans chevauchement. Vérifiez les horaires sur votre facture."
     },
@@ -86,11 +91,15 @@
         "title": "Couleur du jour Tempo",
         "description": "Pour le capteur « Prix actuel ». Les heures creuses Tempo (22 h – 6 h) sont déjà connues.",
         "data": {
-          "couleur_tempo": "Entité donnant la couleur du jour Tempo (facultatif)"
+          "couleur_tempo": "Calendrier de RTE Tempo (facultatif)"
         },
         "data_description": {
-          "couleur_tempo": "De préférence le calendrier de RTE Tempo. Sinon, une entité aux états bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
+          "couleur_tempo": "Il est déjà sélectionné : il suffit de valider. Sans lui, pas de capteur « Prix actuel »."
         }
+      },
+      "tempo_absent": {
+        "title": "RTE Tempo n'est pas installé",
+        "description": "Le capteur « Prix actuel » a besoin de la couleur du jour, donnée par le calendrier de l'intégration [RTE Tempo]({url}) (gratuite, à installer par HACS). Vous pouvez valider sans attendre : les prix de chaque couleur sont disponibles. Une fois RTE Tempo installé, ouvrez « Configurer » sur Tarif kWh pour choisir son calendrier."
       },
       "ejp": {
         "title": "Jours de pointe EJP",
@@ -137,6 +146,7 @@
     },
     "error": {
       "puissance_invalide": "Cette puissance n'existe pas pour cette option.",
+      "calendrier_invalide": "Choisissez le calendrier de l'intégration RTE Tempo.",
       "plage_incomplete": "Indiquez le début et la fin de cette plage, ou videz les deux.",
       "total_invalide": "Le total doit faire 8 heures par jour, sans chevauchement. Vérifiez les horaires sur votre facture."
     }

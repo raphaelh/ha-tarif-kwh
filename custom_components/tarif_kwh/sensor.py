@@ -9,7 +9,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
-from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_change
@@ -33,6 +33,7 @@ from .const import (
     reglages,
 )
 from .coordinator import TarifKwhCoordinator
+from .rte_tempo import calendrier_rte_tempo
 
 if TYPE_CHECKING:  # annotation seule : ce nom est absent de HA 2025.1 (version minimale)
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -65,8 +66,13 @@ async def async_setup_entry(
     # Sans le réglage propre à l'option, la période est inconnue : pas de « Prix actuel » plutôt qu'un prix deviné.
     if {"base": True, "ejp": pointe, "tempo": couleur, "hphc": heures_creuses}[option]:
         hiver = cfg.get(CONF_HEURES_CREUSES_HIVER)
-        classe = PrixActuelCalendrier if option == "tempo" and couleur.startswith("calendar.") else PrixActuel
-        entites.append(classe(coordinator, entry, kva, couleur or pointe, heures_creuses, hiver))
+        if option == "tempo":
+            # Une autre entité (réglage d'une ancienne version) est remplacée par le calendrier de RTE Tempo.
+            suivie = calendrier_rte_tempo(hass, couleur) or couleur
+            entites.append(PrixActuelTempo(coordinator, entry, kva, suivie, None, None))
+        else:
+            suivie = pointe if option == "ejp" else None
+            entites.append(PrixActuel(coordinator, entry, kva, suivie, heures_creuses, hiver))
     _retirer_entites_obsoletes(hass, entry, {e.unique_id for e in entites})
     async_add_entities(entites)
 
@@ -196,25 +202,18 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         self._plages_hc_hiver = (
             grille.parse_plages(heures_creuses_hiver) if heures_creuses_hiver else self._plages_hc
         )
-        self._plages_tempo = grille.parse_plages(PLAGES_TEMPO_HC)
         self._plages_pointe = grille.parse_plages(PLAGES_EJP_POINTE)
         self._periode: str | None = None
-        # Dernière valeur valide de l'entité suivie, avec le jour auquel elle s'applique :
-        # - EJP : jour de pointe (bool) du jour calendaire ;
-        # - Tempo : couleur du jour Tempo (6h-6h).
-        # Elle sert quand l'entité est indisponible, et à 0h-1h en EJP (tranche qui
-        # appartient encore au jour de pointe de la veille).
-        self._memoire: tuple[date, bool | str] | None = None
-
-    @property
-    def _suit_une_valeur(self) -> bool:
-        return bool(self._entite_suivie) and self._option in ("tempo", "ejp")
+        # EJP : dernier indicateur de pointe valide, avec le jour calendaire auquel il s'applique.
+        # Il sert quand l'entité est indisponible, et à 0h-1h (tranche qui appartient encore
+        # au jour de pointe de la veille).
+        self._memoire: tuple[date, bool] | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if self._suit_une_valeur:
+        if self._entite_suivie:
             await self._restaurer()
-            await self._completer_par_historique()
+            await self._completer()
         self.async_on_remove(async_track_time_change(self.hass, self._tick, second=0))
         if self._entite_suivie:
             self.async_on_remove(
@@ -228,19 +227,17 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         try:
             brut = dernier.as_dict()
             valeur = brut.get("valeur", brut.get("pointe"))  # « pointe » : format de la v0.1.1
-            if (self._option == "ejp" and isinstance(valeur, bool)) or (
-                self._option == "tempo" and valeur in ("bleu", "blanc", "rouge")
-            ):
+            if isinstance(valeur, bool):
                 self._memoire = (date.fromisoformat(brut["date"]), valeur)
         except (KeyError, TypeError, ValueError):
             self._memoire = None
 
-    async def _completer_par_historique(self) -> None:
+    async def _completer(self) -> None:
         """Si la valeur du jour n'est pas connue (installation, redémarrage), la relire dans
         l'historique de l'enregistreur : dernier état exploitable enregistré pendant la période.
 
         L'état d'avant la période est ignoré : il peut dater d'un autre jour."""
-        jour, debut, fin = grille.fenetre_valeur(self._option, dt_util.now())
+        jour, debut, fin = grille.fenetre_ejp(dt_util.now())
         if self._memoire and self._memoire[0] == jour:
             return
         if "recorder" not in self.hass.config.components or fin <= debut:
@@ -263,9 +260,8 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         except Exception:  # l'historique est un plus : sans lui, on reste prudent
             _LOGGER.debug("Historique de %s illisible", self._entite_suivie, exc_info=True)
             return
-        normaliser = grille.normaliser_couleur if self._option == "tempo" else grille.normaliser_pointe
         for etat in reversed(etats.get(self._entite_suivie, [])):
-            valeur = normaliser(etat.state)
+            valeur = grille.normaliser_pointe(etat.state)
             if valeur is not None:
                 self._memoire = (jour, valeur)
                 return
@@ -279,46 +275,30 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         self.async_write_ha_state()
 
     def _calculer_periode(self) -> str | None:
-        couleur = None
         jour_pointe: bool | None = None
-        etat = self.hass.states.get(self._entite_suivie) if self._entite_suivie else None
-        if self._option == "tempo" and self._entite_suivie:
-            couleur = self._couleur_du_jour(etat)
-        if self._option == "ejp" and self._entite_suivie:
+        if self._entite_suivie:
+            etat = self.hass.states.get(self._entite_suivie)
             jour_pointe = self._jour_pointe(grille.normaliser_pointe(etat.state if etat else None))
         return grille.periode_courante(
             self._option,
             dt_util.now().time(),
-            couleur=couleur,
             plages_hc=self._plages_hc_hiver if grille.est_hiver(self._jour) else self._plages_hc,
-            plages_tempo_hc=self._plages_tempo,
             jour_pointe=jour_pointe,
             plages_pointe=self._plages_pointe,
         )
 
-    def _couleur_du_jour(self, etat: State | None) -> str | None:
-        return self._valeur_du_jour(grille.normaliser_couleur(etat.state if etat else None))
-
-    def _valeur_du_jour(self, courante: Any) -> Any:
-        """Valeur lue maintenant ; à défaut, la dernière valeur valide du même jour."""
-        maintenant = dt_util.now()
-        jour, debut, _ = grille.fenetre_valeur(self._option, maintenant)
-        if courante is not None and maintenant >= debut:
-            self._memoire = (jour, courante)
-            return courante
-        if self._memoire and self._memoire[0] == jour:
-            return self._memoire[1]
-        return None
-
     def _jour_pointe(self, courant: bool | None) -> bool | None:
         """Jour de pointe qui s'applique à l'instant, ou None si on ne le connaît pas.
 
-        De 7h à 1h, c'est le jour de pointe du jour calendaire (l'entité). De 0h à 1h, la
-        pointe est celle de la veille, retenue ou relue dans l'historique.
+        De 1h à minuit, c'est la valeur actuelle de l'entité ; à défaut, la dernière valeur
+        valide du même jour. De 0h à 1h, la pointe est celle de la veille, retenue ou relue
+        dans l'historique.
         """
-        if dt_util.now().hour >= 1:
-            return self._valeur_du_jour(courant)
-        jour, _, _ = grille.fenetre_valeur(self._option, dt_util.now())  # la veille
+        maintenant = dt_util.now()
+        jour, _, _ = grille.fenetre_ejp(maintenant)
+        if courant is not None and maintenant.hour >= 1:
+            self._memoire = (jour, courant)
+            return courant
         if self._memoire and self._memoire[0] == jour:
             return self._memoire[1]
         return None
@@ -341,21 +321,22 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         return {"periode": self._periode}
 
 
-class PrixActuelCalendrier(PrixActuel):
-    """Prix actuel en Tempo d'après un calendrier (celui de RTE Tempo).
+class PrixActuelTempo(PrixActuel):
+    """Prix actuel en Tempo, d'après le calendrier de RTE Tempo.
 
     Chaque couleur y est datée : celle du lendemain, lue la veille, s'applique à 6h pile.
     """
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
+        self._plages_tempo = grille.parse_plages(PLAGES_TEMPO_HC)
         self._couleurs: dict[date, str] = {}
         self._lecture_en_cours = False
         self._manque_depuis: datetime | None = None
 
     @property
     def _jour_tempo(self) -> date:
-        return grille.fenetre_valeur("tempo", dt_util.now())[0]
+        return grille.jour_tempo(dt_util.now())
 
     async def _restaurer(self) -> None:
         dernier = await self.async_get_last_extra_data()
@@ -371,13 +352,17 @@ class PrixActuelCalendrier(PrixActuel):
         except (TypeError, ValueError):
             self._couleurs = {}
 
-    async def _completer_par_historique(self) -> None:
+    async def _completer(self) -> None:
         """Le calendrier donne les couleurs datées : l'historique de ses états ne sert pas."""
         await self._lire_calendrier()
 
     async def _lire_calendrier(self) -> None:
-        """Lit les couleurs d'hier à après-demain ; la dernière lecture remplace les précédentes."""
-        etat = self.hass.states.get(self._entite_suivie)
+        """Lit les couleurs d'hier à après-demain ; la dernière lecture remplace les précédentes.
+
+        Le calendrier est recherché à chaque lecture : RTE Tempo peut être installé après nous.
+        """
+        calendrier = calendrier_rte_tempo(self.hass, self._entite_suivie)
+        etat = self.hass.states.get(calendrier) if calendrier else None
         if self._lecture_en_cours or etat is None or etat.state == "unavailable":
             return
         self._lecture_en_cours = True
@@ -389,16 +374,16 @@ class PrixActuelCalendrier(PrixActuel):
                     "calendar",
                     "get_events",
                     {
-                        "entity_id": self._entite_suivie,
+                        "entity_id": calendrier,
                         "start_date_time": debut.isoformat(),
                         "end_date_time": (debut + timedelta(days=4)).isoformat(),
                     },
                     blocking=True,
                     return_response=True,
                 )
-            lues = grille.couleurs_calendrier(reponse[self._entite_suivie]["events"])
-        except Exception:  # calendrier d'une autre intégration : on garde les couleurs connues
-            _LOGGER.debug("Calendrier %s illisible", self._entite_suivie, exc_info=True)
+            lues = grille.couleurs_calendrier(reponse[calendrier]["events"])
+        except Exception:  # calendrier en panne ou réponse inattendue : on garde les couleurs connues
+            _LOGGER.debug("Calendrier %s illisible", calendrier, exc_info=True)
             return
         finally:
             self._lecture_en_cours = False
@@ -412,8 +397,7 @@ class PrixActuelCalendrier(PrixActuel):
     def _tick(self, now: Any) -> None:
         """Relecture toutes les heures, plus souvent tant que la couleur du jour manque.
 
-        Les essais s'espacent : chaque appel est enregistré dans l'historique, et certains
-        calendriers interrogent un serveur. Un agenda sans couleurs peut être choisi par erreur.
+        Les essais s'espacent : chaque appel est enregistré dans l'historique.
         """
         super()._tick(now)
         maintenant = dt_util.now()
@@ -434,8 +418,13 @@ class PrixActuelCalendrier(PrixActuel):
     def _lancer_relecture(self) -> None:
         self.coordinator.config_entry.async_create_task(self.hass, self._relire())
 
-    def _couleur_du_jour(self, etat: State | None) -> str | None:
-        return self._couleurs.get(self._jour_tempo)
+    def _calculer_periode(self) -> str | None:
+        return grille.periode_courante(
+            self._option,
+            dt_util.now().time(),
+            couleur=self._couleurs.get(self._jour_tempo),
+            plages_tempo_hc=self._plages_tempo,
+        )
 
     @property
     def extra_restore_state_data(self) -> ExtraStoredData | None:
