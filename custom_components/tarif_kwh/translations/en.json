@@ -13,11 +13,15 @@
         "title": "Tempo day colour",
         "description": "For the \"Current price\" sensor. Tempo off-peak hours (22:00-06:00) are already known.",
         "data": {
-          "couleur_tempo": "Entity giving today's Tempo colour (optional)"
+          "couleur_tempo": "RTE Tempo calendar (optional)"
         },
         "data_description": {
-          "couleur_tempo": "Preferably the RTE Tempo calendar. Otherwise, an entity with states bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
+          "couleur_tempo": "It is already selected: just submit. Without it, there is no \"Current price\" sensor."
         }
+      },
+      "tempo_absent": {
+        "title": "RTE Tempo is not installed",
+        "description": "The \"Current price\" sensor needs today's colour, given by the calendar of the [RTE Tempo]({url}) integration (free, installed through HACS). You can submit now: the price of each colour is available. Once RTE Tempo is installed, open \"Configure\" on Tarif kWh to select its calendar."
       },
       "ejp": {
         "title": "EJP peak days",
@@ -64,6 +68,7 @@
     },
     "error": {
       "puissance_invalide": "This power does not exist for this option.",
+      "calendrier_invalide": "Select the calendar of the RTE Tempo integration.",
       "plage_incomplete": "Enter both the start and the end of this range, or clear both.",
       "total_invalide": "The total must be 8 hours a day, without overlap. Check the hours on your bill."
     },
@@ -86,11 +91,15 @@
         "title": "Tempo day colour",
         "description": "For the \"Current price\" sensor. Tempo off-peak hours (22:00-06:00) are already known.",
         "data": {
-          "couleur_tempo": "Entity giving today's Tempo colour (optional)"
+          "couleur_tempo": "RTE Tempo calendar (optional)"
         },
         "data_description": {
-          "couleur_tempo": "Preferably the RTE Tempo calendar. Otherwise, an entity with states bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
+          "couleur_tempo": "It is already selected: just submit. Without it, there is no \"Current price\" sensor."
         }
+      },
+      "tempo_absent": {
+        "title": "RTE Tempo is not installed",
+        "description": "The \"Current price\" sensor needs today's colour, given by the calendar of the [RTE Tempo]({url}) integration (free, installed through HACS). You can submit now: the price of each colour is available. Once RTE Tempo is installed, open \"Configure\" on Tarif kWh to select its calendar."
       },
       "ejp": {
         "title": "EJP peak days",
@@ -137,6 +146,7 @@
     },
     "error": {
       "puissance_invalide": "This power does not exist for this option.",
+      "calendrier_invalide": "Select the calendar of the RTE Tempo integration.",
       "plage_incomplete": "Enter both the start and the end of this range, or clear both.",
       "total_invalide": "The total must be 8 hours a day, without overlap. Check the hours on your bill."
     }
