@@ -177,6 +177,23 @@ async def test_demarrage_hors_ligne_avec_cache(hass, aioclient_mock, tempo_json)
     assert _etat(hass, entry, "prix_bleu_hc").state != "unavailable"
 
 
+async def test_suppression_efface_les_caches(hass, hass_storage, aioclient_mock, tempo_json):
+    """Retirer l'intégration efface le cache de l'option, et celui d'une option utilisée auparavant."""
+    aioclient_mock.get(URL, json=tempo_json)
+    hass_storage[f"{DOMAIN}.hphc"] = {"version": 1, "key": f"{DOMAIN}.hphc", "data": {}}
+    entry = _entree()
+    await _installer(hass, entry)
+    assert f"{DOMAIN}.tempo" in hass_storage
+
+    # Un simple déchargement garde le cache (redémarrage hors ligne).
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert f"{DOMAIN}.tempo" in hass_storage
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert not [cle for cle in hass_storage if cle.startswith(f"{DOMAIN}.")]
+
+
 async def test_config_flow(hass):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert r["type"] == "form"

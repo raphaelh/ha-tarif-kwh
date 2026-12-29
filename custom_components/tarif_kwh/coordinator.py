@@ -23,6 +23,11 @@ _LOGGER = logging.getLogger(__name__)
 STORAGE_VERSION = 1
 
 
+def stockage(hass: HomeAssistant, option: str) -> Store[dict[str, Any]]:
+    """Cache d'une option : un fichier `tarif_kwh.<option>` dans le stockage de Home Assistant."""
+    return Store(hass, STORAGE_VERSION, f"{DOMAIN}.{option}")
+
+
 class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Récupère `<option>.json` ; garde la dernière version valable en cas d'échec."""
 
@@ -36,7 +41,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         )
         self.option = option
         self.url = f"{URL_BASE}/{option}.json"
-        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{option}")
+        self._store = stockage(hass, option)
         self._etag: str | None = None
         self._cache: dict[str, Any] | None = None
         # etat.json du site : derniere_verification (renouvelée à chaque collecte réussie, deux fois
