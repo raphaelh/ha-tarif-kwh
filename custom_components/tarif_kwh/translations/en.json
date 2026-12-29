@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Tarif kWh",
-        "description": "Pick your contract's option and power. Prices come from raphaelh.github.io/tarif-kwh (unofficial project).",
+        "description": "Pick your contract's option and power. Prices come from raphaelh.github.io/tarif-kwh (unofficial project). Only for EDF's Tarif Bleu (regulated tariff), not for market offers.",
         "data": {
           "option": "Tariff option",
           "puissance": "Subscribed power (kVA)"

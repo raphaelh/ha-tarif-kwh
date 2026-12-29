@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Tarif kWh",
-        "description": "Choisissez l'option et la puissance de votre contrat. Les prix viennent de raphaelh.github.io/tarif-kwh (projet non officiel).",
+        "description": "Choisissez l'option et la puissance de votre contrat. Les prix viennent de raphaelh.github.io/tarif-kwh (projet non officiel). Uniquement pour le Tarif Bleu d'EDF (tarif réglementé), pas pour les offres de marché.",
         "data": {
           "option": "Option tarifaire",
           "puissance": "Puissance souscrite (kVA)"
