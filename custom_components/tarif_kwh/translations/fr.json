@@ -30,19 +30,42 @@
         }
       },
       "hphc": {
-        "title": "Heures creuses",
-        "description": "Pour le capteur « Prix actuel ».",
+        "title": "Vos heures creuses",
+        "description": "Elles figurent sur votre facture ou dans l'espace client de votre fournisseur. Elles servent au capteur « Prix actuel ».",
+        "menu_options": {
+          "hphc_annee": "Les mêmes toute l'année",
+          "hphc_saisons": "Différentes en été et en hiver"
+        }
+      },
+      "hphc_annee": {
+        "title": "Heures creuses, toute l'année",
+        "description": "8 heures par jour au total, en une ou deux plages. Une plage peut passer minuit, ex. 22:00 à 06:00.",
         "data": {
-          "heures_creuses": "Heures creuses de votre compteur, ex. 22:00-06:00 (facultatif)"
-        },
-        "data_description": {
-          "heures_creuses": "Elles figurent sur votre facture. Plusieurs plages possibles, séparées par une virgule. Sans elles, pas de capteur « Prix actuel »."
+          "debut_1": "Plage 1 : début",
+          "fin_1": "Plage 1 : fin",
+          "debut_2": "Plage 2 : début (facultatif)",
+          "fin_2": "Plage 2 : fin (facultatif)"
+        }
+      },
+      "hphc_saisons": {
+        "title": "Heures creuses, été et hiver",
+        "description": "8 heures par jour au total pour chaque saison, en une ou deux plages. Été : du 1er avril au 31 octobre. Hiver : du 1er novembre au 31 mars.",
+        "data": {
+          "ete_debut_1": "Été, plage 1 : début",
+          "ete_fin_1": "Été, plage 1 : fin",
+          "ete_debut_2": "Été, plage 2 : début (facultatif)",
+          "ete_fin_2": "Été, plage 2 : fin (facultatif)",
+          "hiver_debut_1": "Hiver, plage 1 : début",
+          "hiver_fin_1": "Hiver, plage 1 : fin",
+          "hiver_debut_2": "Hiver, plage 2 : début (facultatif)",
+          "hiver_fin_2": "Hiver, plage 2 : fin (facultatif)"
         }
       }
     },
     "error": {
       "puissance_invalide": "Cette puissance n'existe pas pour cette option.",
-      "plages_invalides": "Format attendu : HH:MM-HH:MM, séparées par une virgule."
+      "plage_incomplete": "Indiquez le début et la fin de cette plage, ou videz les deux.",
+      "total_invalide": "Le total doit faire 8 heures par jour, sans chevauchement. Vérifiez les horaires sur votre facture."
     },
     "abort": {
       "already_configured": "Le contrat est déjà configuré : modifiez-le depuis « Configurer ».",
@@ -80,19 +103,42 @@
         }
       },
       "hphc": {
-        "title": "Heures creuses",
-        "description": "Pour le capteur « Prix actuel ».",
+        "title": "Vos heures creuses",
+        "description": "Elles figurent sur votre facture ou dans l'espace client de votre fournisseur. Elles servent au capteur « Prix actuel ».",
+        "menu_options": {
+          "hphc_annee": "Les mêmes toute l'année",
+          "hphc_saisons": "Différentes en été et en hiver"
+        }
+      },
+      "hphc_annee": {
+        "title": "Heures creuses, toute l'année",
+        "description": "8 heures par jour au total, en une ou deux plages. Une plage peut passer minuit, ex. 22:00 à 06:00.",
         "data": {
-          "heures_creuses": "Heures creuses de votre compteur, ex. 22:00-06:00 (facultatif)"
-        },
-        "data_description": {
-          "heures_creuses": "Elles figurent sur votre facture. Plusieurs plages possibles, séparées par une virgule. Sans elles, pas de capteur « Prix actuel »."
+          "debut_1": "Plage 1 : début",
+          "fin_1": "Plage 1 : fin",
+          "debut_2": "Plage 2 : début (facultatif)",
+          "fin_2": "Plage 2 : fin (facultatif)"
+        }
+      },
+      "hphc_saisons": {
+        "title": "Heures creuses, été et hiver",
+        "description": "8 heures par jour au total pour chaque saison, en une ou deux plages. Été : du 1er avril au 31 octobre. Hiver : du 1er novembre au 31 mars.",
+        "data": {
+          "ete_debut_1": "Été, plage 1 : début",
+          "ete_fin_1": "Été, plage 1 : fin",
+          "ete_debut_2": "Été, plage 2 : début (facultatif)",
+          "ete_fin_2": "Été, plage 2 : fin (facultatif)",
+          "hiver_debut_1": "Hiver, plage 1 : début",
+          "hiver_fin_1": "Hiver, plage 1 : fin",
+          "hiver_debut_2": "Hiver, plage 2 : début (facultatif)",
+          "hiver_fin_2": "Hiver, plage 2 : fin (facultatif)"
         }
       }
     },
     "error": {
-      "plages_invalides": "Format attendu : HH:MM-HH:MM, séparées par une virgule.",
-      "puissance_invalide": "Cette puissance n'existe pas pour cette option."
+      "puissance_invalide": "Cette puissance n'existe pas pour cette option.",
+      "plage_incomplete": "Indiquez le début et la fin de cette plage, ou videz les deux.",
+      "total_invalide": "Le total doit faire 8 heures par jour, sans chevauchement. Vérifiez les horaires sur votre facture."
     }
   },
   "selector": {

@@ -18,7 +18,8 @@ SEUIL_DONNEES_ANCIENNES = timedelta(days=7)
 CONF_OPTION = "option"
 CONF_PUISSANCE = "puissance"
 CONF_COULEUR_TEMPO = "couleur_tempo"
-CONF_HEURES_CREUSES = "heures_creuses"
+CONF_HEURES_CREUSES = "heures_creuses"  # toute l'année, ou l'été si l'hiver est différent
+CONF_HEURES_CREUSES_HIVER = "heures_creuses_hiver"
 CONF_POINTE_EJP = "pointe_ejp"
 
 def reglages(entry) -> dict:
@@ -55,6 +56,9 @@ LIBELLES_PERIODES = {
     "normal": "Normal",
     "pointe": "Pointe",
 }
+
+# Durée quotidienne des heures creuses en HP/HC, la même pour tous les compteurs (règle Enedis / CRE).
+MINUTES_CREUSES_PAR_JOUR = 8 * 60
 
 # Plages horaires fixes de l'option Tempo (HC 22h-6h).
 PLAGES_TEMPO_HC = "22:00-06:00"
