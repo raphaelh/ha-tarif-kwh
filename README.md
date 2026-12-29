@@ -90,14 +90,17 @@ lecture et grilles reçues (dates d'effet, statut, puissances). À joindre à un
 
 ## Quand « Prix actuel » est `unknown`
 
-Jamais un prix deviné : si une information manque, le capteur est `unknown` (dans le tableau Énergie, le coût de
-l'intervalle n'est alors pas calculé).
+Jamais un prix deviné : si une information manque, le capteur est `unknown` (dans le tableau Énergie, la
+consommation de l'intervalle est alors comptée au prochain prix connu).
+
+En Tempo, le capteur est `unknown` de 6 h 00 à 6 h 05 : l'entité peut encore donner la couleur de la veille.
 
 La couleur Tempo ne change pas pendant un jour Tempo (6 h à 6 h), ni l'indicateur de pointe pendant un jour calendaire.
 Quand l'entité devient indisponible, le capteur garde donc la **dernière valeur valide du jour**, conservée après un
 redémarrage. Au démarrage, ou à 0 h-1 h en EJP, la valeur du jour (ou de la veille) est relue dans l'**historique de
-l'enregistreur** de Home Assistant. Le capteur n'est `unknown` que si aucune de ces sources ne donne de valeur : par
-exemple Home Assistant éteint toute la journée concernée, ou une entité jamais disponible ce jour-là.
+l'enregistreur** de Home Assistant, parmi les états enregistrés ce jour-là (à partir de 6 h 05 en Tempo). Le
+capteur n'est sinon `unknown` que si aucune de ces sources ne donne de valeur : par exemple Home Assistant éteint toute
+la journée concernée, ou une entité jamais disponible ce jour-là.
 
 ## Fonctionnement
 

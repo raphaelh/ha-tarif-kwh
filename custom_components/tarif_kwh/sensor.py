@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, time, timedelta
+from datetime import date
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -229,22 +229,12 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         except (KeyError, TypeError, ValueError):
             self._memoire = None
 
-    def _fenetre(self) -> tuple[date, datetime, datetime]:
-        """Jour dont on cherche la valeur, et fenêtre de l'historique où la chercher."""
-        maintenant = dt_util.now()
-        if self._option == "tempo":
-            jour = (maintenant - timedelta(hours=6)).date()
-            debut = datetime.combine(jour, time(6), tzinfo=maintenant.tzinfo)
-            return jour, debut, maintenant
-        jour = maintenant.date() if maintenant.hour >= 1 else maintenant.date() - timedelta(days=1)
-        debut = datetime.combine(jour, time(1), tzinfo=maintenant.tzinfo)
-        fin = min(datetime.combine(jour + timedelta(days=1), time(0), tzinfo=maintenant.tzinfo), maintenant)
-        return jour, debut, fin
-
     async def _completer_par_historique(self) -> None:
         """Si la valeur du jour n'est pas connue (installation, redémarrage), la relire dans
-        l'historique de l'enregistreur : dernier état exploitable de l'entité sur la période."""
-        jour, debut, fin = self._fenetre()
+        l'historique de l'enregistreur : dernier état exploitable enregistré pendant la période.
+
+        L'état d'avant la période est ignoré : il peut dater d'un autre jour."""
+        jour, debut, fin = grille.fenetre_valeur(self._option, dt_util.now())
         if self._memoire and self._memoire[0] == jour:
             return
         if "recorder" not in self.hass.config.components or fin <= debut:
@@ -259,7 +249,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
                     debut,
                     fin,
                     [self._entite_suivie],
-                    include_start_time_state=True,
+                    include_start_time_state=False,
                     significant_changes_only=False,
                     no_attributes=True,
                 )
@@ -302,8 +292,9 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
 
     def _valeur_du_jour(self, courante: Any) -> Any:
         """Valeur lue maintenant ; à défaut, la dernière valeur valide du même jour."""
-        jour = self._fenetre()[0]
-        if courante is not None:
+        maintenant = dt_util.now()
+        jour, debut, _ = grille.fenetre_valeur(self._option, maintenant)
+        if courante is not None and maintenant >= debut:
             self._memoire = (jour, courante)
             return courante
         if self._memoire and self._memoire[0] == jour:
@@ -318,7 +309,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         """
         if dt_util.now().hour >= 1:
             return self._valeur_du_jour(courant)
-        jour, _, _ = self._fenetre()  # la veille
+        jour, _, _ = grille.fenetre_valeur(self._option, dt_util.now())  # la veille
         if self._memoire and self._memoire[0] == jour:
             return self._memoire[1]
         return None

@@ -1,5 +1,8 @@
 import copy
-from datetime import date, time
+from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
+
+import pytest
 
 
 def test_valider(grille_mod, tempo_json):
@@ -118,6 +121,37 @@ def test_periode_courante_ejp(grille_mod):
     assert f("ejp", time(12), jour_pointe=False, plages_pointe=pointe) == "normal"
     assert f("ejp", time(12), plages_pointe=pointe) == "normal"  # sans entité
     assert f("ejp", time(12), jour_pointe=None, plages_pointe=pointe) is None  # entité inconnue
+
+
+PARIS = ZoneInfo("Europe/Paris")
+
+
+@pytest.mark.parametrize(
+    ("maintenant", "jour"),
+    [
+        (datetime(2026, 11, 24, 5, 59), date(2026, 11, 23)),
+        (datetime(2026, 11, 24, 6, 0), date(2026, 11, 24)),
+        (datetime(2027, 3, 28, 5, 59), date(2027, 3, 27)),  # passage à l'heure d'été
+        (datetime(2027, 3, 28, 6, 5), date(2027, 3, 28)),
+        (datetime(2027, 10, 31, 5, 59), date(2027, 10, 30)),  # passage à l'heure d'hiver
+        (datetime(2027, 10, 31, 6, 5), date(2027, 10, 31)),
+    ],
+)
+def test_fenetre_tempo(grille_mod, maintenant, jour):
+    """Jour Tempo de 6h à 6h, dont la couleur n'est lue qu'à partir de 6h05."""
+    maintenant = maintenant.replace(tzinfo=PARIS)
+    debut = datetime(jour.year, jour.month, jour.day, 6, 5, tzinfo=PARIS)
+    assert grille_mod.fenetre_valeur("tempo", maintenant) == (jour, debut, maintenant)
+
+
+def test_fenetre_ejp(grille_mod):
+    """Jour calendaire depuis minuit ; de 0h à 1h, la veille entière."""
+    minuit_23 = datetime(2026, 11, 23, tzinfo=PARIS)
+    minuit_24 = datetime(2026, 11, 24, tzinfo=PARIS)
+    midi = datetime(2026, 11, 23, 12, tzinfo=PARIS)
+    assert grille_mod.fenetre_valeur("ejp", midi) == (date(2026, 11, 23), minuit_23, midi)
+    nuit = datetime(2026, 11, 24, 0, 30, tzinfo=PARIS)
+    assert grille_mod.fenetre_valeur("ejp", nuit) == (date(2026, 11, 23), minuit_23, minuit_24)
 
 
 def test_est_hiver(grille_mod):

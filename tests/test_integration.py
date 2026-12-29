@@ -527,6 +527,79 @@ async def test_ejp_0h_1h_relit_la_veille_dans_l_historique(recorder_mock, hass, 
     assert float(_etat(hass, entry, "prix_actuel").state) == p["pointe"]
 
 
+async def test_tempo_attend_6h05_pour_lire_la_nouvelle_couleur(hass, aioclient_mock, tempo_json, freezer):
+    """À 6h, l'entité peut encore donner la couleur de la veille : inconnu jusqu'à 6h05."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
+    freezer.move_to("2026-11-24 04:59:00+00:00")  # 5h59 Paris : encore le jour Tempo du 23
+    hass.states.async_set("sensor.couleur_tempo", "Bleu")
+    entry = _entree(couleur_tempo="sensor.couleur_tempo")
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_actuel").state) == p6["bleu_hc"]
+
+    freezer.move_to("2026-11-24 05:00:00+00:00")  # 6h00 : couleur pas encore mise à jour
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+    freezer.move_to("2026-11-24 05:00:30+00:00")
+    hass.states.async_set("sensor.couleur_tempo", "Rouge")
+    freezer.move_to("2026-11-24 05:05:00+00:00")  # 6h05
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
+
+
+async def test_tempo_ignore_l_historique_d_avant_6h(recorder_mock, hass, aioclient_mock, tempo_json, freezer):
+    """Home Assistant arrêté à 6h : la dernière couleur enregistrée est celle de la veille, on ne la reprend pas."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    freezer.move_to("2026-11-24 04:00:00+00:00")  # 5h Paris : jour Tempo du 23
+    hass.states.async_set("sensor.couleur_tempo", "Bleu")
+    await async_wait_recording_done(hass)
+    freezer.move_to("2026-11-24 11:00:00+00:00")  # 12h : jour Tempo du 24
+    hass.states.async_set("sensor.couleur_tempo", "unavailable")
+    await async_wait_recording_done(hass)
+
+    entry = _entree(couleur_tempo="sensor.couleur_tempo")
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+
+async def test_ejp_ignore_l_historique_d_avant_la_veille(recorder_mock, hass, aioclient_mock, ejp_json, freezer):
+    """À 0h30 le 24, un état enregistré le 22 ne dit rien du 23."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    freezer.move_to("2026-11-22 10:00:00+00:00")
+    hass.states.async_set("binary_sensor.ejp_pointe", "on")
+    await async_wait_recording_done(hass)
+    freezer.move_to("2026-11-23 23:30:00+00:00")  # 0h30 le 24
+    hass.states.async_set("binary_sensor.ejp_pointe", "off")
+    await async_wait_recording_done(hass)
+
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+
+async def test_ejp_relit_une_bascule_de_minuit(recorder_mock, hass, aioclient_mock, ejp_json, freezer):
+    """L'entité bascule juste après minuit et ne change plus : l'historique est lu depuis minuit."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    p = ejp_json["actuelle"]["puissances"]["12"]["prix_ttc"]
+    freezer.move_to("2026-11-22 23:00:01+00:00")  # 0h00m01 le 23
+    hass.states.async_set("binary_sensor.ejp_pointe", "on")
+    await async_wait_recording_done(hass)
+    freezer.move_to("2026-11-23 23:30:00+00:00")  # 0h30 le 24
+    hass.states.async_set("binary_sensor.ejp_pointe", "off")
+    await async_wait_recording_done(hass)
+
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_actuel").state) == p["pointe"]
+
+
 async def test_changer_la_puissance_garde_les_identifiants(hass, aioclient_mock, tempo_json):
     """La puissance se règle dans « Configurer » ; les entités gardent leur identifiant, sans kVA."""
     aioclient_mock.get(URL, json=tempo_json)
