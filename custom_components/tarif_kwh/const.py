@@ -7,7 +7,6 @@ from datetime import timedelta
 DOMAIN = "tarif_kwh"
 
 URL_BASE = "https://raphaelh.github.io/tarif-kwh"
-SCHEMA_VERSION = 1
 
 # Les tarifs ne changent que quelques fois par an : une lecture par jour suffit
 # (avec ETag, GitHub Pages répond 304 sans corps tant que rien n'a changé).

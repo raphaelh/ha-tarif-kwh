@@ -24,6 +24,13 @@ jobs:
         with:
           category: integration
 
+  ruff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Version figée : une nouvelle version peut activer d'autres règles par défaut.
+      - run: pipx run ruff==0.17.5 check --output-format github .
+
   tests:
     name: tests (HA ${{ matrix.ha }})
     runs-on: ubuntu-latest
