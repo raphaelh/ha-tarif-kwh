@@ -116,7 +116,7 @@ la journée concernée, ou une entité jamais disponible ce jour-là.
   L'intégration choisit la grille **d'après la date d'effet, en local** : le changement du 1er août ou du 1er février
   s'applique à minuit pile, sans attendre une nouvelle lecture.
 - La dernière version valable est conservée (stockage de Home Assistant) : en cas de panne réseau, y compris au démarrage,
-  les prix restent ceux de la dernière lecture.
+  les prix restent ceux de la dernière lecture. Un nouvel essai a lieu toutes les heures jusqu'à la prochaine réussite.
 - Les prix TTC marqués `ttc_estime` dans les données sont calculés par le projet source (voir son README).
 
 ## Développement

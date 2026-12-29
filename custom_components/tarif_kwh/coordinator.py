@@ -16,7 +16,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import grille
-from .const import DOMAIN, INTERVALLE_LECTURE, SEUIL_DONNEES_ANCIENNES, URL_BASE
+from .const import DOMAIN, INTERVALLE_LECTURE, INTERVALLE_REESSAI, SEUIL_DONNEES_ANCIENNES, URL_BASE
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -112,6 +112,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _lecture_reussie(self) -> None:
         self.grille_lue_le = dt_util.utcnow()
         self._refus = self._echec = None
+        self.update_interval = INTERVALLE_LECTURE
 
     async def _lire_etat(self) -> None:
         """Sans etat.json (réseau, format), on garde le dernier connu : il vieillit et finit par alerter."""
@@ -181,9 +182,12 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ir.async_delete_issue(self.hass, DOMAIN, "publication_bloquee")
 
     def _repli(self, message: str, cause: Exception | None = None) -> dict[str, Any]:
-        """Garde la dernière version valable ; sans elle, l'échec est remonté."""
+        """Garde la dernière version valable et réessaie dans une heure ; sans elle, l'échec est remonté."""
         if self._cache is not None:
-            _LOGGER.warning("%s ; dernière version connue conservée", message)
+            # Un seul avertissement par série d'échecs : les essais suivants sont en debug.
+            niveau = logging.DEBUG if self.update_interval == INTERVALLE_REESSAI else logging.WARNING
+            _LOGGER.log(niveau, "%s ; dernière version connue conservée", message)
+            self.update_interval = INTERVALLE_REESSAI
             return self._cache
         raise UpdateFailed(message) from cause
 

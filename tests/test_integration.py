@@ -159,6 +159,40 @@ async def test_lecture_conditionnelle_et_repli(hass, aioclient_mock, tempo_json)
     assert coordinator.data == tempo_json
 
 
+@pytest.mark.parametrize("echec", [{"exc": ClientError("coupé")}, {"json": {"schema_version": 99}}])
+async def test_nouvel_essai_une_heure_apres_un_echec(hass, aioclient_mock, tempo_json, freezer, caplog, echec):
+    """Échec couvert par le cache, ici au démarrage : essai chaque heure, puis retour à une lecture par jour."""
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    async def avancer(**duree):
+        freezer.tick(timedelta(**duree))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        return len(_appels(aioclient_mock))
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, **echec)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(_appels(aioclient_mock)) == 1
+    assert await avancer(minutes=58) == 1
+    assert await avancer(minutes=3) == 2
+    assert await avancer(minutes=61) == 3
+    # Un seul avertissement par série d'échecs, pas un par heure.
+    avertissements = [r for r in caplog.records if r.levelname == "WARNING" and "version connue conservée" in r.message]
+    assert len(avertissements) == 1
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, json=tempo_json)
+    assert await avancer(minutes=61) == 1
+    assert await avancer(hours=23) == 1
+    assert await avancer(minutes=61) == 2
+
+
 async def test_echec_sans_cache_reessaie(hass, aioclient_mock):
     aioclient_mock.get(URL, exc=ClientError("coupé"))
     entry = _entree()
