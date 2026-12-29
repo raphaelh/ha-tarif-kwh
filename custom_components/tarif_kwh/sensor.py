@@ -62,7 +62,8 @@ async def async_setup_entry(
     couleur = cfg.get(CONF_COULEUR_TEMPO)
     heures_creuses = cfg.get(CONF_HEURES_CREUSES)
     pointe = cfg.get(CONF_POINTE_EJP)
-    if option in ("base", "ejp") or (option == "tempo" and couleur) or (option == "hphc" and heures_creuses):
+    # Sans le réglage propre à l'option, la période est inconnue : pas de « Prix actuel » plutôt qu'un prix deviné.
+    if {"base": True, "ejp": pointe, "tempo": couleur, "hphc": heures_creuses}[option]:
         hiver = cfg.get(CONF_HEURES_CREUSES_HIVER)
         classe = PrixActuelCalendrier if option == "tempo" and couleur.startswith("calendar.") else PrixActuel
         entites.append(classe(coordinator, entry, kva, couleur or pointe, heures_creuses, hiver))
@@ -279,7 +280,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
 
     def _calculer_periode(self) -> str | None:
         couleur = None
-        jour_pointe: bool | None = False  # EJP sans entité : jour normal supposé
+        jour_pointe: bool | None = None
         etat = self.hass.states.get(self._entite_suivie) if self._entite_suivie else None
         if self._option == "tempo" and self._entite_suivie:
             couleur = self._couleur_du_jour(etat)
@@ -337,10 +338,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attributs: dict[str, Any] = {"periode": self._periode}
-        if self._option == "ejp" and not self._entite_suivie:
-            attributs["jours_de_pointe_suivis"] = False
-        return attributs
+        return {"periode": self._periode}
 
 
 class PrixActuelCalendrier(PrixActuel):

@@ -39,7 +39,7 @@ pour l'option choisie (aucun pour Base), facultatif en Tempo et EJP, obligatoire
 | Réglage (option) | Sert à |
 |---|---|
 | Entité de la couleur Tempo (Tempo) | Calculer le capteur *Prix actuel* en Tempo. De préférence le **calendrier** de RTE Tempo (voir ci-dessous). Pour une autre entité, les états `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`) sont reconnus ; l'entité doit donner la couleur du **jour Tempo en cours** (qui change à 6 h). |
-| Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, le prix « normal » est utilisé tout le temps (attribut `jours_de_pointe_suivis: false`). |
+| Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, pas de capteur *Prix actuel*. |
 | Heures creuses (HP/HC) | Calculer le capteur *Prix actuel* en HP/HC. Une ou deux plages, 8 heures par jour au total, identiques toute l'année ou différentes en été (1er avril au 31 octobre) et en hiver (1er novembre au 31 mars). Elles sont propres à votre compteur (Enedis), figurent sur votre facture et ne sont pas publiées : si Enedis les modifie, mettez-les à jour dans **Configurer**. |
 
 ### D'où viennent la couleur Tempo et les jours de pointe EJP ?
@@ -53,8 +53,8 @@ L'intégration ne les récupère pas elle-même : elle suit une entité de votre
   `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`, sans tenir compte des majuscules) et si elle suit le jour Tempo en
   cours.
 - **EJP** : il n'y a pas d'intégration courante. Le plus simple est un *interrupteur* (`input_boolean`) allumé les jours
-  de pointe, à la main ou par une automatisation, à basculer à minuit (voir le tableau ci-dessus). Sans entité, le prix
-  « normal » est utilisé.
+  de pointe, à la main ou par une automatisation, à basculer à minuit (voir le tableau ci-dessus). Sans entité, il n'y a
+  pas de capteur *Prix actuel*.
 
 ## Capteurs
 
@@ -64,7 +64,7 @@ Un appareil *Tarif kWh* (un seul contrat) avec :
   normal, pointe.
 - **Abonnement** : TTC en `EUR/an` (attribut `abonnement_ttc_mensuel`).
 - **Date d'effet de la grille** (désactivé par défaut) : avec le statut de la grille et `ttc_estime`.
-- **Prix actuel** (Base ; EJP ; Tempo avec une entité couleur ; HP/HC) : le prix du kWh à cet instant,
+- **Prix actuel** (Base ; EJP avec une entité « jour de pointe » ; Tempo avec une entité couleur ; HP/HC) : le prix du kWh à cet instant,
   utilisable comme « entité de prix » dans le tableau de bord **Énergie**.
 
 ### Dans le tableau Énergie

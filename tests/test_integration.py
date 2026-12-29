@@ -385,17 +385,19 @@ async def test_options_flow_vider_un_reglage(hass, aioclient_mock, tempo_json):
     assert {**entry.data, **entry.options}["couleur_tempo"] is None
 
 
-async def test_prix_actuel_ejp_sans_entite(hass, aioclient_mock, ejp_json, freezer):
-    await hass.config.async_set_time_zone("Europe/Paris")
-    freezer.move_to("2026-11-23 11:00:00+00:00")  # 12h00 à Paris
+async def test_pas_de_prix_actuel_ejp_sans_entite(hass, aioclient_mock, ejp_json):
+    """Sans entité, les jours de pointe sont inconnus : pas de prix deviné, et l'ancien capteur est retiré."""
     aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    entry = MockConfigEntry(domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN, data={"option": "ejp", "puissance": "9"})
+    entry.add_to_hass(hass)
+    reg = er.async_get(hass)
+    reg.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_prix_actuel", config_entry=entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_prix_actuel") is None
     p9 = ejp_json["actuelle"]["puissances"]["9"]["prix_ttc"]
-    # Sans entité : prix normal, signalé dans les attributs.
-    sans = MockConfigEntry(domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN, data={"option": "ejp", "puissance": "9"})
-    await _installer(hass, sans)
-    etat = _etat(hass, sans, "prix_actuel")
-    assert float(etat.state) == p9["normal"]
-    assert etat.attributes["jours_de_pointe_suivis"] is False
+    assert float(_etat(hass, entry, "prix_normal").state) == p9["normal"]
+    assert float(_etat(hass, entry, "prix_pointe").state) == p9["pointe"]
 
 
 async def test_prix_actuel_ejp_avec_entite(hass, aioclient_mock, ejp_json, freezer):

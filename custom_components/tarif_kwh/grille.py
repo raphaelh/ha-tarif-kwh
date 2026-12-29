@@ -212,7 +212,7 @@ def periode_courante(
     couleur: str | None = None,
     plages_hc: list[Plage] | None = None,
     plages_tempo_hc: list[Plage] | None = None,
-    jour_pointe: bool | None = False,
+    jour_pointe: bool | None = None,
     plages_pointe: list[Plage] | None = None,
 ) -> str | None:
     """Période tarifaire à l'instant donné, ou None si elle est indéterminée."""
@@ -228,7 +228,7 @@ def periode_courante(
         suffixe = "hc" if dans_plages(heure, plages_tempo_hc) else "hp"
         return f"{couleur}_{suffixe}"
     if option == "ejp":
-        # jour_pointe None = entité configurée mais état inconnu : période indéterminée.
+        # jour_pointe None : on ne sait pas si c'est un jour de pointe.
         if jour_pointe is None:
             return None
         return "pointe" if jour_pointe and dans_plages(heure, plages_pointe or []) else "normal"

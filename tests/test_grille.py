@@ -98,7 +98,7 @@ def test_periode_courante(grille_mod):
     assert f("hphc", time(13), plages_hc=hc) == "hc"
     assert f("hphc", time(8), plages_hc=hc) == "hp"
     assert f("hphc", time(8), plages_hc=[]) is None
-    assert f("ejp", time(8)) == "normal"
+    assert f("ejp", time(8)) is None
     assert f("inconnue", time(8)) is None
 
 
@@ -119,7 +119,7 @@ def test_periode_courante_ejp(grille_mod):
     assert f("ejp", time(0, 30), jour_pointe=True, plages_pointe=pointe) == "pointe"
     assert f("ejp", time(3), jour_pointe=True, plages_pointe=pointe) == "normal"
     assert f("ejp", time(12), jour_pointe=False, plages_pointe=pointe) == "normal"
-    assert f("ejp", time(12), plages_pointe=pointe) == "normal"  # sans entité
+    assert f("ejp", time(12), plages_pointe=pointe) is None  # sans entité
     assert f("ejp", time(12), jour_pointe=None, plages_pointe=pointe) is None  # entité inconnue
 
 
