@@ -56,7 +56,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_setup(self) -> None:
         """Recharge la dernière version enregistrée (utile si le réseau est coupé au démarrage)."""
         stocke = await self._store.async_load()
-        if stocke and grille.valider(stocke.get("data"), self.option) is None:
+        if stocke and grille.valider(stocke.get("data"), self.option, dt_util.now().date()) is None:
             self._cache = stocke["data"]
             self._etag = stocke.get("etag")
             self.etat = stocke.get("etat")
@@ -99,7 +99,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._refus = "JSON invalide"
             return self._repli(f"{self.url} inexploitable : {err}", err)
 
-        refus = grille.valider(data, self.option)
+        refus = grille.valider(data, self.option, dt_util.now().date())
         if refus:
             self._refus = refus
             return self._repli(f"{self.url} inexploitable : {refus}")
