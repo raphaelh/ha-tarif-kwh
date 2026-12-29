@@ -35,7 +35,8 @@ jobs:
           # Python 3.14 : les versions récentes de HA (depuis 2026.3) n'acceptent plus 3.13.
           - ha: récente
             python: "3.14"
-            paquet: pytest-homeassistant-custom-component
+            # habluetooth 10 a retiré recover_adapter, que les fixtures de 0.13.375 simulent encore.
+            paquet: "pytest-homeassistant-custom-component 'habluetooth<10'"
           # Version minimale annoncée dans hacs.json (2025.1) : HA 2025.1.4.
           - ha: "2025.1"
             python: "3.13"
