@@ -6,8 +6,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_OPTION, reglages
-from .coordinator import TarifKwhCoordinator
+from .const import CONF_OPTION, OPTIONS, reglages
+from .coordinator import TarifKwhCoordinator, stockage
 
 PLATFORMS = [Platform.SENSOR]
 
@@ -25,6 +25,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> None:
+    """Efface les caches de toutes les options : l'option a pu changer dans « Configurer »."""
+    for option in OPTIONS:
+        await stockage(hass, option).async_remove()
 
 
 async def _recharger(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> None:
