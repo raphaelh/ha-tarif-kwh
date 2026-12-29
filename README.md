@@ -38,7 +38,7 @@ pour l'option choisie (aucun pour Base), facultatif en Tempo et EJP, obligatoire
 
 | Réglage (option) | Sert à |
 |---|---|
-| Entité de la couleur Tempo (Tempo) | Calculer le capteur *Prix actuel* en Tempo. Les états `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`) sont reconnus ; l'entité doit donner la couleur du **jour Tempo en cours** (qui change à 6 h). |
+| Entité de la couleur Tempo (Tempo) | Calculer le capteur *Prix actuel* en Tempo. De préférence le **calendrier** de RTE Tempo (voir ci-dessous). Pour une autre entité, les états `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`) sont reconnus ; l'entité doit donner la couleur du **jour Tempo en cours** (qui change à 6 h). |
 | Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, le prix « normal » est utilisé tout le temps (attribut `jours_de_pointe_suivis: false`). |
 | Heures creuses (HP/HC) | Calculer le capteur *Prix actuel* en HP/HC. Une ou deux plages, 8 heures par jour au total, identiques toute l'année ou différentes en été (1er avril au 31 octobre) et en hiver (1er novembre au 31 mars). Elles sont propres à votre compteur (Enedis), figurent sur votre facture et ne sont pas publiées : si Enedis les modifie, mettez-les à jour dans **Configurer**. |
 
@@ -47,9 +47,11 @@ pour l'option choisie (aucun pour Base), facultatif en Tempo et EJP, obligatoire
 L'intégration ne les récupère pas elle-même : elle suit une entité de votre choix.
 
 - **Tempo** : l'intégration [RTE Tempo](https://github.com/hekmon/rtetempo) (HACS, clé d'API RTE gratuite) fournit
-  *Couleur actuelle* (`sensor.rte_tempo_couleur_actuelle`, états `Bleu`/`Blanc`/`Rouge`), qui change à 6 h comme le jour
-  Tempo : c'est l'entité à choisir. Toute autre entité convient si ses états sont `bleu`/`blanc`/`rouge` (ou
-  `blue`/`white`/`red`, sans tenir compte des majuscules) et si elle suit le jour Tempo en cours.
+  un *Calendrier* : c'est l'entité à choisir. Chaque couleur y est datée ; celle du lendemain, lue la veille, s'applique
+  à 6 h pile. Si vous aviez choisi *Couleur actuelle* (`sensor.rte_tempo_couleur_actuelle`), elle fonctionne toujours ;
+  pour passer au calendrier, changez l'entité dans **Configurer**. Toute autre entité convient si ses états sont
+  `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`, sans tenir compte des majuscules) et si elle suit le jour Tempo en
+  cours.
 - **EJP** : il n'y a pas d'intégration courante. Le plus simple est un *interrupteur* (`input_boolean`) allumé les jours
   de pointe, à la main ou par une automatisation, à basculer à minuit (voir le tableau ci-dessus). Sans entité, le prix
   « normal » est utilisé.
@@ -93,10 +95,14 @@ lecture et grilles reçues (dates d'effet, statut, puissances). À joindre à un
 Jamais un prix deviné : si une information manque, le capteur est `unknown` (dans le tableau Énergie, la
 consommation de l'intervalle est alors comptée au prochain prix connu).
 
-En Tempo, le capteur est `unknown` de 6 h 00 à 6 h 05 : l'entité peut encore donner la couleur de la veille.
+En Tempo, avec le **calendrier** de RTE Tempo, les couleurs d'hier à après-demain sont relues toutes les heures et
+conservées avec leur date, y compris après un redémarrage. Le capteur n'est `unknown` que si la couleur du jour n'a pas
+été lue ; il réessaie alors chaque minute pendant 10 minutes, puis toutes les 10 minutes.
 
-La couleur Tempo ne change pas pendant un jour Tempo (6 h à 6 h), ni l'indicateur de pointe pendant un jour calendaire.
-Quand l'entité devient indisponible, le capteur garde donc la **dernière valeur valide du jour**, conservée après un
+Avec une autre entité Tempo, il est `unknown` de 6 h 00 à 6 h 05 : elle peut encore donner la couleur de la veille.
+
+Pour cette autre entité, et en EJP : la couleur Tempo ne change pas pendant un jour Tempo (6 h à 6 h), ni l'indicateur
+de pointe pendant un jour calendaire. Quand l'entité devient indisponible, le capteur garde donc la **dernière valeur valide du jour**, conservée après un
 redémarrage. Au démarrage, ou à 0 h-1 h en EJP, la valeur du jour (ou de la veille) est relue dans l'**historique de
 l'enregistreur** de Home Assistant, parmi les états enregistrés ce jour-là (à partir de 6 h 05 en Tempo). Le
 capteur n'est sinon `unknown` que si aucune de ces sources ne donne de valeur : par exemple Home Assistant éteint toute

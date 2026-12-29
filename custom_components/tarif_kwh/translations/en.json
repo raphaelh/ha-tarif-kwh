@@ -16,7 +16,7 @@
           "couleur_tempo": "Entity giving today's Tempo colour (optional)"
         },
         "data_description": {
-          "couleur_tempo": "States bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
+          "couleur_tempo": "Preferably the RTE Tempo calendar. Otherwise, an entity with states bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
         }
       },
       "ejp": {
@@ -89,7 +89,7 @@
           "couleur_tempo": "Entity giving today's Tempo colour (optional)"
         },
         "data_description": {
-          "couleur_tempo": "States bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
+          "couleur_tempo": "Preferably the RTE Tempo calendar. Otherwise, an entity with states bleu/blanc/rouge or blue/white/red. Without it, there is no \"Current price\" sensor."
         }
       },
       "ejp": {

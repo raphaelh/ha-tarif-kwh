@@ -176,3 +176,53 @@ def test_formater_plages(grille_mod):
     plages = [(time(22, 30), time(6, 30)), (time(12), time(14))]
     assert grille_mod.formater_plages(plages) == "22:30-06:30, 12:00-14:00"
     assert grille_mod.parse_plages(grille_mod.formater_plages(plages)) == plages
+
+
+def _evenement(debut, couleur, emoji):
+    """Événement tel que le renvoie calendar.get_events pour le calendrier de RTE Tempo."""
+    return {"start": debut, "end": "sans importance", "summary": emoji, "description": f"Jour Tempo {couleur}"}
+
+
+def test_couleurs_calendrier_rte_tempo(grille_mod):
+    """Seule la date de début compte : l'heure est fausse les jours de changement d'heure."""
+    evenements = [
+        _evenement("2027-03-27T06:00:00+01:00", "Bleu", "🔵"),
+        _evenement("2027-03-28T07:00:00+02:00", "Blanc", "⚪"),
+        _evenement("2027-10-31T05:00:00+01:00", "Rouge", "🔴"),
+        _evenement("2027-11-01", "Bleu", "🔵"),  # option « journées entières »
+    ]
+    assert grille_mod.couleurs_calendrier(evenements) == {
+        date(2027, 3, 27): "bleu",
+        date(2027, 3, 28): "blanc",
+        date(2027, 10, 31): "rouge",
+        date(2027, 11, 1): "bleu",
+    }
+
+
+@pytest.mark.parametrize(
+    "evenement",
+    [
+        {"summary": "🔴"},
+        {"summary": "⚪\ufe0f"},
+        {"summary": "Rouge"},
+        {"summary": "Tempo", "description": "jour tempo BLANC"},
+        {"summary": "red"},
+    ],
+)
+def test_couleurs_calendrier_textes_reconnus(grille_mod, evenement):
+    couleurs = grille_mod.couleurs_calendrier([{"start": "2026-11-24", **evenement}])
+    assert couleurs[date(2026, 11, 24)] in ("rouge", "blanc")
+
+
+def test_couleurs_calendrier_jamais_devinees(grille_mod):
+    f = grille_mod.couleurs_calendrier
+    jour = date(2026, 11, 24)
+    rouge = _evenement("2026-11-24T06:00:00+01:00", "Rouge", "🔴")
+    # Couleur annoncée comme inconnue, ou deux couleurs pour le même jour : pas de couleur.
+    assert f([_evenement("2026-11-24T06:00:00+01:00", "inconnu (X)", "❓")]) == {jour: None}
+    assert f([rouge, _evenement("2026-11-24", "Bleu", "🔵")]) == {jour: None}
+    assert f([{**rouge, "summary": "🔵"}]) == {jour: None}
+    # Événements sans rapport, ou illisibles : ignorés.
+    assert f([{"start": "2026-11-24", "summary": "Acheter du vin rouge"}, rouge]) == {jour: "rouge"}
+    assert f([{"summary": "🔴"}, {"start": "demain", "summary": "🔴"}, {"start": "2026-11-24"}]) == {}
+    assert f([]) == {}

@@ -1,5 +1,7 @@
 """Tests avec Home Assistant (pytest-homeassistant-custom-component)."""
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntryState
@@ -8,10 +10,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
+    async_capture_events,
     async_fire_time_changed,
     mock_restore_cache_with_extra_data,
 )
-from homeassistant.core import State
+from homeassistant.core import State, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
 
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
 
@@ -598,6 +602,191 @@ async def test_ejp_relit_une_bascule_de_minuit(recorder_mock, hass, aioclient_mo
     entry = _ejp_avec_entite()
     await _installer(hass, entry)
     assert float(_etat(hass, entry, "prix_actuel").state) == p["pointe"]
+
+
+CALENDRIER = "calendar.rte_tempo_calendrier"
+
+
+@pytest.fixture
+def calendrier(hass):
+    """Calendrier de RTE Tempo simulé : couleurs par date de début, modifiables par le test."""
+    couleurs: dict[str, str] = {}
+    emojis = {"Bleu": "🔵", "Blanc": "⚪", "Rouge": "🔴"}
+
+    async def get_events(call):
+        evenements = [
+            {"start": debut, "end": debut, "summary": emojis[c], "description": f"Jour Tempo {c}"}
+            for debut, c in couleurs.items()
+        ]
+        return {CALENDRIER: {"events": evenements}}
+
+    hass.services.async_register("calendar", "get_events", get_events, supports_response=SupportsResponse.ONLY)
+    hass.states.async_set(CALENDRIER, "on")
+    return couleurs
+
+
+async def _a(hass, freezer, instant):
+    freezer.move_to(instant)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_calendrier_tempo_change_de_couleur_a_6h_pile(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """La couleur du lendemain, lue la veille, s'applique dès 6h, même si le calendrier est alors en panne."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
+    calendrier.update({"2026-11-23T06:00:00+01:00": "Bleu", "2026-11-24T06:00:00+01:00": "Rouge"})
+    freezer.move_to("2026-11-23 11:00:00+00:00")  # 12h Paris
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_actuel").state) == p6["bleu_hp"]
+
+    hass.states.async_set(CALENDRIER, "unavailable")
+    await _a(hass, freezer, "2026-11-24 04:59:00+00:00")  # 5h59
+    assert float(_etat(hass, entry, "prix_actuel").state) == p6["bleu_hc"]
+    await _a(hass, freezer, "2026-11-24 05:00:00+00:00")  # 6h00
+    assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
+
+
+async def test_calendrier_tempo_changement_d_heure(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """RTE Tempo fait débuter le 28 mars 2027 à 7h : la bascule reste à 6h."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier.update({"2027-03-27T06:00:00+01:00": "Rouge", "2027-03-28T07:00:00+02:00": "Bleu"})
+    freezer.move_to("2027-03-28 03:59:00+00:00")  # 5h59 Paris (heure d'été)
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hc"
+    await _a(hass, freezer, "2027-03-28 04:00:00+00:00")  # 6h00
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "bleu_hp"
+
+
+async def test_calendrier_tempo_couleur_manquante_puis_publiee(
+    hass, aioclient_mock, tempo_json, freezer, calendrier
+):
+    """Couleur du jour absente : inconnu, puis relue chaque minute jusqu'à sa publication."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier["2026-11-23T06:00:00+01:00"] = "Bleu"
+    freezer.move_to("2026-11-24 05:10:00+00:00")  # 6h10 le 24
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+    calendrier["2026-11-24T06:00:00+01:00"] = "Blanc"
+    await _a(hass, freezer, "2026-11-24 05:11:00+00:00")
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "blanc_hp"
+
+
+async def test_calendrier_tempo_espace_les_essais(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """Calendrier sans couleur (agenda choisi par erreur) : chaque minute, puis toutes les 10 minutes."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    debut = datetime(2026, 11, 24, 11, 0, tzinfo=UTC)  # 12h Paris
+    freezer.move_to(debut)
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    lectures = async_capture_events(hass, "call_service")
+    lues = []
+    for minute in range(1, 61):
+        lectures.clear()
+        await _a(hass, freezer, debut + timedelta(minutes=minute))
+        if lectures:
+            lues.append(minute)
+    assert lues == [*range(1, 11), 20, 30, 40, 50, 60]
+
+    # Couleur enfin publiée : retour à une lecture par heure.
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    await _a(hass, freezer, debut + timedelta(minutes=70))
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
+    lectures.clear()
+    await _a(hass, freezer, debut + timedelta(minutes=80))
+    assert not lectures
+    await _a(hass, freezer, debut + timedelta(minutes=120))
+    assert len(lectures) == 1
+
+
+async def test_calendrier_tempo_couleur_corrigee(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """La couleur du lendemain peut être corrigée : elle est relue toutes les heures."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier.update({"2026-11-23T06:00:00+01:00": "Bleu", "2026-11-24T06:00:00+01:00": "Blanc"})
+    freezer.move_to("2026-11-23 08:30:00+00:00")  # 9h30 Paris
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    await _a(hass, freezer, "2026-11-23 11:00:00+00:00")  # 12h : relecture
+    hass.states.async_set(CALENDRIER, "unavailable")
+    await _a(hass, freezer, "2026-11-24 05:00:00+00:00")
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
+
+
+@pytest.mark.parametrize(
+    ("memoire", "periode"),
+    [
+        ({"couleurs": {"2026-11-23": "bleu", "2026-11-24": "rouge"}}, "rouge_hp"),
+        ({"couleurs": {"2026-11-24": "violet"}}, None),
+        ({"couleurs": {"2026-11-22": "rouge"}}, None),
+        ({"couleurs": "illisible"}, None),
+        ({"date": "2026-11-24", "valeur": "rouge"}, None),  # mémoire d'une autre entité, avant le calendrier
+    ],
+)
+async def test_calendrier_tempo_apres_redemarrage(hass, aioclient_mock, tempo_json, freezer, memoire, periode):
+    """Calendrier pas encore chargé au démarrage : les couleurs datées mémorisées servent."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    freezer.move_to("2026-11-24 11:00:00+00:00")  # 12h le 24
+    entry = _entree(couleur_tempo=CALENDRIER)
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "sensor", DOMAIN, f"{entry.entry_id}_prix_actuel", suggested_object_id="tempo_prix_actuel",
+        config_entry=entry,
+    )
+    mock_restore_cache_with_extra_data(hass, [(State("sensor.tempo_prix_actuel", "0.1"), memoire)])
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == periode
+
+
+async def test_calendrier_tempo_pret_apres_nous(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """RTE Tempo ajoute son calendrier après le démarrage : il est lu dès son apparition."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    hass.states.async_remove(CALENDRIER)
+    freezer.move_to("2026-11-24 11:00:00+00:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+    hass.states.async_set(CALENDRIER, "on")
+    await hass.async_block_till_done()
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
+
+
+async def test_calendrier_tempo_lecture_en_erreur(hass, aioclient_mock, tempo_json, freezer):
+    """Une erreur du calendrier n'empêche pas le démarrage : inconnu."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+
+    async def en_panne(call):
+        raise HomeAssistantError("panne")
+
+    hass.services.async_register("calendar", "get_events", en_panne, supports_response=SupportsResponse.ONLY)
+    hass.states.async_set(CALENDRIER, "on")
+    freezer.move_to("2026-11-24 11:00:00+00:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+
+
+async def test_config_flow_accepte_un_calendrier_tempo(hass):
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "tempo", "puissance": "6"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"couleur_tempo": CALENDRIER})
+    assert r["type"] == "create_entry"
+    assert r["data"]["couleur_tempo"] == CALENDRIER
 
 
 async def test_changer_la_puissance_garde_les_identifiants(hass, aioclient_mock, tempo_json):
