@@ -26,7 +26,7 @@
           "pointe_ejp": "Entité indiquant un jour de pointe EJP (facultatif)"
         },
         "data_description": {
-          "pointe_ejp": "États on/off, ou pointe/normal. Sans elle, le prix « normal » est utilisé tout le temps."
+          "pointe_ejp": "États on/off, ou pointe/normal. Sans elle, pas de capteur « Prix actuel »."
         }
       },
       "hphc": {
@@ -99,7 +99,7 @@
           "pointe_ejp": "Entité indiquant un jour de pointe EJP (facultatif)"
         },
         "data_description": {
-          "pointe_ejp": "États on/off, ou pointe/normal. Sans elle, le prix « normal » est utilisé tout le temps."
+          "pointe_ejp": "États on/off, ou pointe/normal. Sans elle, pas de capteur « Prix actuel »."
         }
       },
       "hphc": {

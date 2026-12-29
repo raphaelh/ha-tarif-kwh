@@ -26,7 +26,7 @@
           "pointe_ejp": "Entity telling whether today is an EJP peak day (optional)"
         },
         "data_description": {
-          "pointe_ejp": "States on/off, or pointe/normal. Without it, the \"normal\" price is always used."
+          "pointe_ejp": "States on/off, or pointe/normal. Without it, there is no \"Current price\" sensor."
         }
       },
       "hphc": {
@@ -99,7 +99,7 @@
           "pointe_ejp": "Entity telling whether today is an EJP peak day (optional)"
         },
         "data_description": {
-          "pointe_ejp": "States on/off, or pointe/normal. Without it, the \"normal\" price is always used."
+          "pointe_ejp": "States on/off, or pointe/normal. Without it, there is no \"Current price\" sensor."
         }
       },
       "hphc": {
