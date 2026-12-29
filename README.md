@@ -76,9 +76,11 @@ Dans Paramètres → **Réparations**, l'intégration signale :
 
 - **Prix du kWh peut-être plus à jour** : la source n'a pas été vérifiée depuis plus de 7 jours (elle l'est normalement
   deux fois par jour). Les capteurs gardent les prix de la dernière lecture, faux si les tarifs ont changé entre-temps.
+- **Grille des prix illisible** : le fichier de votre option est refusé (format non pris en charge, contenu invalide :
+  alerte immédiate) ou injoignable depuis plus de 7 jours. Les capteurs gardent les prix de la dernière lecture réussie.
 - **Publication des prix bloquée** : une nouvelle grille de votre option n'a pas passé les contrôles de la source.
 
-Les deux alertes disparaissent d'elles-mêmes quand la situation redevient normale.
+Ces alertes disparaissent d'elles-mêmes quand la situation redevient normale.
 
 ## Diagnostics
 

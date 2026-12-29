@@ -460,12 +460,47 @@ async def test_diagnostics(hass, aioclient_mock, tempo_json):
     await _installer(hass, entry)
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["reglages"]["couleur_tempo"] == "sensor.couleur_tempo"
+    assert diag["lecture"].pop("grille_lue_le")
     assert diag["lecture"] == {"url": URL, "derniere_reussie": True, "derniere_erreur": None, "etag": '"v1"'}
     assert diag["donnees"]["actuelle"]["date_effet"] == tempo_json["actuelle"]["date_effet"]
     assert "18" in diag["donnees"]["actuelle"]["puissances"]
     assert diag["donnees"]["prochaine"] is None
     assert diag["source"]["publication"] == "ok"
     assert diag["source"]["derniere_verification"]
+
+
+@pytest.mark.parametrize(
+    ("reponse", "erreur"),
+    [({"exc": ClientError("coupé")}, "coupé"), ({"json": {"schema_version": 2}}, "schema_version 2 non pris en charge")],
+)
+async def test_diagnostics_lecture_en_echec_malgre_le_cache(
+    hass, aioclient_mock, tempo_json, reponse, erreur, freezer
+):
+    """Le cache prend le relais, mais les diagnostics montrent l'échec et la date de la dernière lecture réussie."""
+    from custom_components.tarif_kwh.diagnostics import async_get_config_entry_diagnostics
+
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, **reponse)
+    freezer.move_to("2026-11-25 10:00:00+00:00")
+    await entry.runtime_data.async_refresh()
+    lecture = (await async_get_config_entry_diagnostics(hass, entry))["lecture"]
+    assert lecture["derniere_reussie"] is False
+    assert lecture["derniere_erreur"] == erreur
+    assert lecture["grille_lue_le"] == "2026-11-24T10:00:00+00:00"
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, json=tempo_json)
+    entry.runtime_data.last_exception = RuntimeError("ancienne")  # HA ne l'efface pas après un succès
+    await entry.runtime_data.async_refresh()
+    lecture = (await async_get_config_entry_diagnostics(hass, entry))["lecture"]
+    assert lecture["derniere_reussie"] is True
+    assert lecture["derniere_erreur"] is None
+    assert lecture["grille_lue_le"] == "2026-11-25T10:00:00+00:00"
 
 
 def _issues(hass):
@@ -530,3 +565,82 @@ async def test_alerte_publication_bloquee(hass, aioclient_mock, tempo_json, etat
     etat_site["options"]["tempo"]["publication"] = "ok"
     await entry.runtime_data.async_refresh()
     assert _issues(hass) == set()
+
+
+def _raison(hass):
+    from homeassistant.helpers import issue_registry as ir
+
+    return ir.async_get(hass).async_get_issue(DOMAIN, "grille_illisible").translation_placeholders
+
+
+@pytest.mark.parametrize("reponse", [{"json": {"schema_version": 2}}, {"text": "<html>"}])
+async def test_alerte_grille_refusee_immediate_puis_retablie(hass, aioclient_mock, tempo_json, reponse, freezer):
+    """Fichier reçu mais inexploitable : alerte tout de suite, prix conservés."""
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, **reponse)
+    await entry.runtime_data.async_refresh()
+    assert _issues(hass) == {"grille_illisible"}
+    assert _raison(hass)["date"] == "24/11/2026"
+    assert _raison(hass)["raison"]
+    assert entry.runtime_data.data == tempo_json
+
+    # Une panne réseau ensuite, même après un redémarrage, n'efface pas le refus.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, exc=ClientError("coupé"))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass) == {"grille_illisible"}
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, json=tempo_json)
+    await entry.runtime_data.async_refresh()
+    assert _issues(hass) == set()
+
+
+async def test_alerte_grille_injoignable_apres_7_jours(hass, aioclient_mock, tempo_json, freezer):
+    """404 alors que etat.json répond : alerte après 7 jours sans lecture, redémarrage compris ; 304 la lève."""
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    aioclient_mock.get(URL, json=tempo_json, headers={"ETag": '"v1"'})
+    entry = _entree()
+    await _installer(hass, entry)
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, status=404)
+    freezer.move_to("2026-11-30 10:00:00+00:00")  # 6 jours
+    await entry.runtime_data.async_refresh()
+    assert _issues(hass) == set()
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.move_to("2026-12-02 10:00:00+00:00")  # 8 jours
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass) == {"grille_illisible"}
+    assert _raison(hass)["date"] == "24/11/2026"
+    assert entry.runtime_data.data == tempo_json
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, status=304)
+    await entry.runtime_data.async_refresh()
+    assert _issues(hass) == set()
+
+
+async def test_alerte_grille_cache_d_une_ancienne_version(hass, hass_storage, aioclient_mock, tempo_json, freezer):
+    """Cache écrit avant l'ajout de la date de lecture : les 7 jours partent du premier démarrage."""
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    hass_storage[f"{DOMAIN}.tempo"] = {
+        "version": 1, "minor_version": 1, "key": f"{DOMAIN}.tempo",
+        "data": {"data": tempo_json, "etag": None, "etat": None},
+    }
+    aioclient_mock.get(URL, status=404)
+    entry = _entree()
+    await _installer(hass, entry)
+    assert _issues(hass) == set()
+    freezer.move_to("2026-12-02 10:00:00+00:00")
+    await entry.runtime_data.async_refresh()
+    assert _issues(hass) == {"grille_illisible"}

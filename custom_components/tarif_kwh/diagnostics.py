@@ -28,12 +28,19 @@ def _resume_grille(g: dict[str, Any] | None) -> dict[str, Any] | None:
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> dict[str, Any]:
     coordinator = entry.runtime_data
     data = coordinator.data or {}
+    # Une lecture en échec couverte par le cache reste un succès pour Home Assistant : on montre la vraie erreur.
+    # last_exception n'est pas effacée après un succès : elle ne compte que si la dernière mise à jour a échoué.
+    erreur = coordinator.erreur_lecture or (
+        None if coordinator.last_update_success else coordinator.last_exception
+    )
+    lue = coordinator.grille_lue_le
     return {
         "reglages": reglages(entry),
         "lecture": {
             "url": coordinator.url,
-            "derniere_reussie": coordinator.last_update_success,
-            "derniere_erreur": str(coordinator.last_exception) if coordinator.last_exception else None,
+            "derniere_reussie": coordinator.last_update_success and erreur is None,
+            "derniere_erreur": str(erreur) if erreur else None,
+            "grille_lue_le": lue.isoformat() if lue else None,
             "etag": coordinator._etag,
         },
         "source": {
