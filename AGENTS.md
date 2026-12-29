@@ -4,7 +4,7 @@ Intégration Home Assistant (HACS) en Python qui expose le prix TTC du kWh du Ta
 ## Commandes de vérification
 - Test ciblé : `python3 -m pytest tests/test_grille.py -q` (tests purs, sans Home Assistant)
 - Suite complète : `pytest -q` (nécessite `pip install -r requirements_test.txt`, non installé sur ce poste : `tests/test_integration.py` ne se charge pas sans)
-- Lint / format : aucun outil installé localement (config `[tool.ruff]` dans pyproject.toml, mais ruff absent)
+- Lint : `uvx ruff@0.17.5 check .` (même version que le job `ruff` de la CI ; config `[tool.ruff]` dans pyproject.toml). Pas de formatage automatique.
 - Typecheck : aucun
 
 ## Règles
