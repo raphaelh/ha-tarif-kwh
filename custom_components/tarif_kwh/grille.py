@@ -143,6 +143,33 @@ def normaliser_couleur(etat: str | None) -> str | None:
     return None
 
 
+_EMOJIS = {"🔵": "bleu", "⚪": "blanc", "🔴": "rouge"}
+_JOUR_TEMPO = "jour tempo "
+
+
+def couleurs_calendrier(evenements: list[dict[str, Any]]) -> dict[date, str | None]:
+    """Couleur Tempo par jour, d'après les événements d'un calendrier (celui de RTE Tempo).
+
+    Le jour est la date de début de l'événement. Son heure est ignorée : elle est absente
+    (journées entières) ou décalée d'une heure les jours de changement d'heure.
+    Textes reconnus : « Jour Tempo Rouge », « Rouge » ou 🔴, exactement ; les autres
+    événements sont ignorés. None : couleur annoncée comme inconnue, ou contradictoire.
+    """
+    lues: dict[date, set[str | None]] = {}
+    for evenement in evenements:
+        try:
+            jour = date.fromisoformat(evenement["start"][:10])
+        except (KeyError, TypeError, ValueError):
+            continue
+        for champ in ("description", "summary"):
+            texte = (evenement.get(champ) or "").replace("\ufe0f", "").strip().lower()
+            mot = texte.removeprefix(_JOUR_TEMPO)
+            couleur = _COULEURS.get(mot) or _EMOJIS.get(mot)
+            if couleur or mot != texte:
+                lues.setdefault(jour, set()).add(couleur)
+    return {jour: next(iter(c)) if len(c) == 1 else None for jour, c in lues.items()}
+
+
 _VRAI = {"on", "true", "oui", "yes", "pointe", "1"}
 _FAUX = {"off", "false", "non", "no", "normal", "0"}
 

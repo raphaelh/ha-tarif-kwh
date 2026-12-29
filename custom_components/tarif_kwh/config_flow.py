@@ -75,7 +75,7 @@ def _schema_contrat(defauts: dict[str, Any]) -> vol.Schema:
 
 def _selecteur_champ(champ: str):
     if champ == CONF_COULEUR_TEMPO:
-        return EntitySelector(EntitySelectorConfig(domain=["sensor", "select", "input_select"]))
+        return EntitySelector(EntitySelectorConfig(domain=["calendar", "sensor", "select", "input_select"]))
     return EntitySelector(
         EntitySelectorConfig(domain=["binary_sensor", "sensor", "input_boolean", "input_select"])
     )

@@ -16,7 +16,7 @@
           "couleur_tempo": "Entité donnant la couleur du jour Tempo (facultatif)"
         },
         "data_description": {
-          "couleur_tempo": "États bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
+          "couleur_tempo": "De préférence le calendrier de RTE Tempo. Sinon, une entité aux états bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
         }
       },
       "ejp": {
@@ -89,7 +89,7 @@
           "couleur_tempo": "Entité donnant la couleur du jour Tempo (facultatif)"
         },
         "data_description": {
-          "couleur_tempo": "États bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
+          "couleur_tempo": "De préférence le calendrier de RTE Tempo. Sinon, une entité aux états bleu / blanc / rouge, ou blue / white / red. Sans elle, pas de capteur « Prix actuel »."
         }
       },
       "ejp": {
