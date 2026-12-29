@@ -5,7 +5,7 @@ Ce module ne dépend d'aucun import Home Assistant pour pouvoir être testé seu
 
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
 SCHEMA_VERSION = 1
@@ -142,6 +142,25 @@ def normaliser_pointe(etat: str | None) -> bool | None:
     if texte in _FAUX:
         return False
     return None
+
+
+# À 6h, l'entité Tempo peut encore donner la couleur de la veille : on lui laisse 5 minutes.
+DEBUT_LECTURE_TEMPO = time(6, 5)
+
+
+def fenetre_valeur(option: str, maintenant: datetime) -> tuple[date, datetime, datetime]:
+    """Jour dont on cherche la valeur (couleur Tempo ou pointe EJP), et période où la lire.
+
+    Tempo : jour de 6h à 6h, lu à partir de 6h05 (de 6h à 6h05, le début est donc à venir).
+    EJP : jour calendaire ; de 0h à 1h, la veille, dont la pointe court encore.
+    """
+    if option == "tempo":
+        jour = (maintenant - timedelta(hours=6)).date()
+        return jour, datetime.combine(jour, DEBUT_LECTURE_TEMPO, tzinfo=maintenant.tzinfo), maintenant
+    jour = maintenant.date() if maintenant.hour >= 1 else maintenant.date() - timedelta(days=1)
+    debut = datetime.combine(jour, time(0), tzinfo=maintenant.tzinfo)
+    fin = datetime.combine(jour + timedelta(days=1), time(0), tzinfo=maintenant.tzinfo)
+    return jour, debut, min(fin, maintenant)
 
 
 def periode_courante(
