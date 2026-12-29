@@ -228,9 +228,9 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         try:
             brut = dernier.as_dict()
             valeur = brut.get("valeur", brut.get("pointe"))  # « pointe » : format de la v0.1.1
-            if self._option == "ejp" and isinstance(valeur, bool):
-                self._memoire = (date.fromisoformat(brut["date"]), valeur)
-            elif self._option == "tempo" and valeur in ("bleu", "blanc", "rouge"):
+            if (self._option == "ejp" and isinstance(valeur, bool)) or (
+                self._option == "tempo" and valeur in ("bleu", "blanc", "rouge")
+            ):
                 self._memoire = (date.fromisoformat(brut["date"]), valeur)
         except (KeyError, TypeError, ValueError):
             self._memoire = None
@@ -260,7 +260,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
                     no_attributes=True,
                 )
             )
-        except Exception:  # noqa: BLE001 - l'historique est un plus : sans lui, on reste prudent
+        except Exception:  # l'historique est un plus : sans lui, on reste prudent
             _LOGGER.debug("Historique de %s illisible", self._entite_suivie, exc_info=True)
             return
         normaliser = grille.normaliser_couleur if self._option == "tempo" else grille.normaliser_pointe
@@ -397,7 +397,7 @@ class PrixActuelCalendrier(PrixActuel):
                     return_response=True,
                 )
             lues = grille.couleurs_calendrier(reponse[self._entite_suivie]["events"])
-        except Exception:  # noqa: BLE001 - calendrier d'une autre intégration : on garde les couleurs connues
+        except Exception:  # calendrier d'une autre intégration : on garde les couleurs connues
             _LOGGER.debug("Calendrier %s illisible", self._entite_suivie, exc_info=True)
             return
         finally:

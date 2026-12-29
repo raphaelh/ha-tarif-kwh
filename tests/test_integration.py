@@ -5,18 +5,15 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.data_entry_flow import InvalidData
+from homeassistant.core import State, SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
     mock_restore_cache_with_extra_data,
 )
-from homeassistant.core import State, SupportsResponse
-from homeassistant.exceptions import HomeAssistantError
-
 from pytest_homeassistant_custom_component.components.recorder.common import async_wait_recording_done
 
 from custom_components.tarif_kwh.const import DOMAIN

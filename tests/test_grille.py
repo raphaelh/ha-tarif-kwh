@@ -4,7 +4,6 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-
 JOUR = date(2026, 11, 23)
 
 
@@ -227,7 +226,7 @@ def test_est_hiver(grille_mod):
 
 
 def test_minutes_creuses(grille_mod):
-    f = lambda texte: grille_mod.minutes_creuses(grille_mod.parse_plages(texte))  # noqa: E731
+    f = lambda texte: grille_mod.minutes_creuses(grille_mod.parse_plages(texte))
     assert f("22:00-06:00") == 480
     assert f("16:00-00:00") == 480
     assert f("01:30-07:30,12:30-14:30") == 480
