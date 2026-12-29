@@ -13,20 +13,66 @@ SCHEMA_VERSION = 1
 Plage = tuple[time, time]
 
 
-def valider(data: Any, option: str) -> str | None:
-    """Renvoie None si le fichier publié est exploitable, sinon la raison du refus."""
+# Périodes de chaque option, telles que fixées par le schéma de la source (docs/schema.json).
+PERIODES = {
+    "base": ("base",),
+    "hphc": ("hp", "hc"),
+    "tempo": ("bleu_hc", "bleu_hp", "blanc_hc", "blanc_hp", "rouge_hc", "rouge_hp"),
+    "ejp": ("normal", "pointe"),
+}
+PRIX_MAX = 5  # EUR/kWh, borne du schéma de la source
+
+
+def valider(data: Any, option: str, jour: date) -> str | None:
+    """Renvoie None si le fichier publié est exploitable à `jour`, sinon la raison du refus.
+
+    Les champs inconnus sont acceptés : la source peut en ajouter sans changer schema_version.
+    """
     if not isinstance(data, dict):
         return "le fichier n'est pas un objet JSON"
     if data.get("schema_version") != SCHEMA_VERSION:
         return f"schema_version {data.get('schema_version')!r} non pris en charge"
     if data.get("option") != option:
         return f"option {data.get('option')!r} au lieu de {option!r}"
-    actuelle = data.get("actuelle")
-    if not isinstance(actuelle, dict) or not isinstance(actuelle.get("puissances"), dict):
-        return "grille actuelle absente"
-    if not actuelle.get("date_effet"):
-        return "date d'effet de la grille actuelle absente"
+    periodes = data.get("periodes")
+    if not isinstance(periodes, list) or any(p not in periodes for p in PERIODES[option]):
+        return "liste des périodes absente ou incomplète"
+    actuelle, prochaine = data.get("actuelle"), data.get("prochaine")
+    if refus := _refus_grille(actuelle, option):
+        return f"grille actuelle : {refus}"
+    if _date_effet(actuelle) > jour:
+        return f"grille actuelle pas encore en vigueur (date d'effet {actuelle['date_effet']})"
+    if prochaine is not None and (refus := _refus_grille(prochaine, option)):
+        return f"grille prochaine : {refus}"
     return None
+
+
+def _refus_grille(grille: Any, option: str) -> str | None:
+    """Raison pour laquelle une grille est inexploitable, None si elle est complète."""
+    if not isinstance(grille, dict):
+        return "absente"
+    if _date_effet(grille) is None:
+        return "date d'effet absente ou illisible"
+    puissances = grille.get("puissances")
+    if not isinstance(puissances, dict) or not puissances:
+        return "aucune puissance"
+    for kva, p in puissances.items():
+        prix = p.get("prix_ttc") if isinstance(p, dict) else None
+        if not isinstance(prix, dict):
+            return f"prix absents en {kva} kVA"
+        for periode in PERIODES[option]:
+            valeur = prix.get(periode)
+            if not _est_nombre(valeur) or not 0 < valeur <= PRIX_MAX:
+                return f"prix {periode} absent ou invalide en {kva} kVA"
+        for cle in ("abonnement_ttc", "abonnement_ttc_mensuel"):
+            montant = p.get(cle)  # null : inconnu, prévu par la source
+            if montant is not None and not (_est_nombre(montant) and montant >= 0):
+                return f"{cle} invalide en {kva} kVA"
+    return None
+
+
+def _est_nombre(valeur: Any) -> bool:
+    return isinstance(valeur, (int, float)) and not isinstance(valeur, bool)
 
 
 def _date_effet(grille: dict[str, Any]) -> date | None:
@@ -41,7 +87,7 @@ def grille_en_vigueur(data: dict[str, Any], jour: date) -> dict[str, Any] | None
 
     Le fichier contient la grille actuelle et, quand elle est connue, la prochaine :
     on prend la plus récente dont la date d'effet est atteinte, sans dépendre de
-    l'heure de la dernière lecture réseau.
+    l'heure de la dernière lecture réseau. None si aucune n'est encore en vigueur.
     """
     candidates = [g for g in (data.get("actuelle"), data.get("prochaine")) if isinstance(g, dict)]
     appliquables = [
@@ -49,8 +95,7 @@ def grille_en_vigueur(data: dict[str, Any], jour: date) -> dict[str, Any] | None
     ]
     if appliquables:
         return max(appliquables, key=lambda x: x[0])[1]
-    actuelle = data.get("actuelle")
-    return actuelle if isinstance(actuelle, dict) else None
+    return None
 
 
 def puissance(grille: dict[str, Any] | None, kva: str) -> dict[str, Any] | None:

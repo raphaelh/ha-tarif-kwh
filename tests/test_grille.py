@@ -5,14 +5,78 @@ from zoneinfo import ZoneInfo
 import pytest
 
 
-def test_valider(grille_mod, tempo_json):
-    assert grille_mod.valider(tempo_json, "tempo") is None
-    assert "option" in grille_mod.valider(tempo_json, "base")
-    assert grille_mod.valider([], "tempo")
+JOUR = date(2026, 11, 23)
+
+
+def test_valider(grille_mod, tempo_json, hphc_json, ejp_json):
+    for donnees, option in ((tempo_json, "tempo"), (hphc_json, "hphc"), (ejp_json, "ejp")):
+        assert grille_mod.valider(donnees, option, JOUR) is None
+    assert "option" in grille_mod.valider(tempo_json, "base", JOUR)
+    assert grille_mod.valider([], "tempo", JOUR)
     mauvais = {**tempo_json, "schema_version": 2}
-    assert "schema_version" in grille_mod.valider(mauvais, "tempo")
+    assert "schema_version" in grille_mod.valider(mauvais, "tempo", JOUR)
     sans = {k: v for k, v in tempo_json.items() if k != "actuelle"}
-    assert grille_mod.valider(sans, "tempo")
+    assert grille_mod.valider(sans, "tempo", JOUR)
+
+
+@pytest.mark.parametrize("periodes", [None, [], "bleu_hc", ["bleu_hc"], [["bleu_hc"]]])
+def test_valider_refuse_des_periodes_incompletes(grille_mod, tempo_json, periodes):
+    """Sans la liste complète, des capteurs de prix seraient supprimés."""
+    assert "périodes" in grille_mod.valider({**tempo_json, "periodes": periodes}, "tempo", JOUR)
+
+
+def test_valider_accepte_les_ajouts(grille_mod, tempo_json):
+    """La source peut ajouter des champs sans changer schema_version ; l'abonnement TTC peut être inconnu."""
+    tempo_json["nouveau"] = 1
+    tempo_json["actuelle"]["puissances"]["6"].update(nouveau=1, abonnement_ttc=None, abonnement_ttc_mensuel=None)
+    del tempo_json["prochaine"]
+    assert grille_mod.valider(tempo_json, "tempo", JOUR) is None
+
+
+def _changer_prix(valeur):
+    def changer(g):
+        g["puissances"]["18"]["prix_ttc"]["rouge_hp"] = valeur
+    return changer
+
+
+GRILLES_INCOMPLETES = {
+    "sans date": lambda g: g.pop("date_effet"),
+    "date illisible": lambda g: g.update(date_effet="bidon"),
+    "date non texte": lambda g: g.update(date_effet=20260801),
+    "sans puissances": lambda g: g.pop("puissances"),
+    "puissances vides": lambda g: g.update(puissances={}),
+    "puissance nulle": lambda g: g["puissances"].update({"18": None}),
+    "sans prix": lambda g: g["puissances"]["18"].pop("prix_ttc"),
+    "période absente": lambda g: g["puissances"]["18"]["prix_ttc"].pop("rouge_hp"),
+    "prix null": _changer_prix(None),
+    "prix texte": _changer_prix("0.7295"),
+    "prix booléen": _changer_prix(True),
+    "prix nul": _changer_prix(0),
+    "prix NaN": _changer_prix(float("nan")),
+    "prix en centimes": _changer_prix(72.95),
+    "abonnement texte": lambda g: g["puissances"]["18"].update(abonnement_ttc="abc"),
+}
+
+
+@pytest.mark.parametrize("champ", ["actuelle", "prochaine"])
+@pytest.mark.parametrize("abimer", GRILLES_INCOMPLETES.values(), ids=GRILLES_INCOMPLETES.keys())
+def test_valider_refuse_une_grille_incomplete(grille_mod, tempo_json, champ, abimer):
+    d = _avec_prochaine(tempo_json)
+    assert grille_mod.valider(d, "tempo", JOUR) is None
+    abimer(d[champ])
+    assert f"grille {champ}" in grille_mod.valider(d, "tempo", JOUR)
+
+
+def test_valider_refuse_une_prochaine_qui_n_est_pas_une_grille(grille_mod, tempo_json):
+    assert "grille prochaine" in grille_mod.valider({**tempo_json, "prochaine": []}, "tempo", JOUR)
+
+
+def test_grille_actuelle_future_refusee(grille_mod, tempo_json):
+    tempo_json["actuelle"]["date_effet"] = "2026-11-24"
+    assert "2026-11-24" in grille_mod.valider(tempo_json, "tempo", JOUR)
+    assert grille_mod.valider(tempo_json, "tempo", date(2026, 11, 24)) is None
+    # Et jamais appliquée avant sa date, même si elle a passé le contrôle.
+    assert grille_mod.grille_en_vigueur(tempo_json, JOUR) is None
 
 
 def test_prix_courants(grille_mod, tempo_json):

@@ -1003,6 +1003,32 @@ async def test_alerte_grille_refusee_immediate_puis_retablie(hass, aioclient_moc
     assert _issues(hass) == set()
 
 
+async def test_grille_incomplete_garde_prix_et_capteurs(hass, aioclient_mock, tempo_json):
+    """Fichier sans « periodes » : alerte, et après un redémarrage les capteurs de prix sont toujours là."""
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+    avant = _etat(hass, entry, "prix_bleu_hc").state
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, json={k: v for k, v in tempo_json.items() if k != "periodes"})
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass) == {"grille_illisible"}
+    assert _etat(hass, entry, "prix_bleu_hc").state == avant
+
+
+async def test_grille_future_sans_cache_reessaie(hass, aioclient_mock, tempo_json, freezer):
+    """Première lecture avec une grille pas encore en vigueur : aucun prix, nouvel essai."""
+    freezer.move_to("2026-11-24 10:00:00+00:00")
+    tempo_json["actuelle"]["date_effet"] = "2027-02-01"
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
 async def test_alerte_grille_injoignable_apres_7_jours(hass, aioclient_mock, tempo_json, freezer):
     """404 alors que etat.json répond : alerte après 7 jours sans lecture, redémarrage compris ; 304 la lève."""
     freezer.move_to("2026-11-24 10:00:00+00:00")
