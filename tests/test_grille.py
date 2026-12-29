@@ -152,3 +152,27 @@ def test_fenetre_ejp(grille_mod):
     assert grille_mod.fenetre_valeur("ejp", midi) == (date(2026, 11, 23), minuit_23, midi)
     nuit = datetime(2026, 11, 24, 0, 30, tzinfo=PARIS)
     assert grille_mod.fenetre_valeur("ejp", nuit) == (date(2026, 11, 23), minuit_23, minuit_24)
+
+
+def test_est_hiver(grille_mod):
+    """Saisons d'Enedis : hiver du 1er novembre au 31 mars, été du 1er avril au 31 octobre."""
+    for jour in (date(2026, 11, 1), date(2026, 12, 31), date(2027, 1, 1), date(2027, 3, 31)):
+        assert grille_mod.est_hiver(jour)
+    for jour in (date(2027, 4, 1), date(2027, 7, 14), date(2027, 10, 31)):
+        assert not grille_mod.est_hiver(jour)
+
+
+def test_minutes_creuses(grille_mod):
+    f = lambda texte: grille_mod.minutes_creuses(grille_mod.parse_plages(texte))  # noqa: E731
+    assert f("22:00-06:00") == 480
+    assert f("16:00-00:00") == 480
+    assert f("01:30-07:30,12:30-14:30") == 480
+    assert f("22:00-22:00") == 0
+    assert f("22:00-06:00,05:00-07:00") == 540  # chevauchement compté une seule fois
+    assert f("") == 0
+
+
+def test_formater_plages(grille_mod):
+    plages = [(time(22, 30), time(6, 30)), (time(12), time(14))]
+    assert grille_mod.formater_plages(plages) == "22:30-06:30, 12:00-14:00"
+    assert grille_mod.parse_plages(grille_mod.formater_plages(plages)) == plages
