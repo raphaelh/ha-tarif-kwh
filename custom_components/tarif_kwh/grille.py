@@ -107,6 +107,21 @@ def dans_plages(heure: time, plages: list[Plage]) -> bool:
     return False
 
 
+def minutes_creuses(plages: list[Plage]) -> int:
+    """Minutes de la journée couvertes par les plages (un chevauchement ne compte qu'une fois)."""
+    return sum(dans_plages(time(h, m), plages) for h in range(24) for m in range(60))
+
+
+def formater_plages(plages: list[Plage]) -> str:
+    """Inverse de parse_plages : [(22:00, 06:00)] -> « 22:00-06:00 »."""
+    return ", ".join(f"{debut:%H:%M}-{fin:%H:%M}" for debut, fin in plages)
+
+
+def est_hiver(jour: date) -> bool:
+    """Saison des heures creuses : hiver du 1er novembre au 31 mars, sinon été."""
+    return jour.month >= 11 or jour.month <= 3
+
+
 _COULEURS = {
     "bleu": "bleu",
     "blue": "bleu",

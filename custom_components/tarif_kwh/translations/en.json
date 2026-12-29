@@ -30,19 +30,42 @@
         }
       },
       "hphc": {
-        "title": "Off-peak hours",
-        "description": "For the \"Current price\" sensor.",
+        "title": "Your off-peak hours",
+        "description": "They are on your bill or in your supplier's customer area. They are used by the \"Current price\" sensor.",
+        "menu_options": {
+          "hphc_annee": "The same all year round",
+          "hphc_saisons": "Different in summer and winter"
+        }
+      },
+      "hphc_annee": {
+        "title": "Off-peak hours, all year round",
+        "description": "8 hours a day in total, in one or two ranges. A range may span midnight, e.g. 22:00 to 06:00.",
         "data": {
-          "heures_creuses": "Off-peak hours of your meter, e.g. 22:00-06:00 (optional)"
-        },
-        "data_description": {
-          "heures_creuses": "They are on your bill. Several ranges allowed, comma separated. Without them, there is no \"Current price\" sensor."
+          "debut_1": "Range 1: start",
+          "fin_1": "Range 1: end",
+          "debut_2": "Range 2: start (optional)",
+          "fin_2": "Range 2: end (optional)"
+        }
+      },
+      "hphc_saisons": {
+        "title": "Off-peak hours, summer and winter",
+        "description": "8 hours a day in total for each season, in one or two ranges. Summer: 1 April to 31 October. Winter: 1 November to 31 March.",
+        "data": {
+          "ete_debut_1": "Summer, range 1: start",
+          "ete_fin_1": "Summer, range 1: end",
+          "ete_debut_2": "Summer, range 2: start (optional)",
+          "ete_fin_2": "Summer, range 2: end (optional)",
+          "hiver_debut_1": "Winter, range 1: start",
+          "hiver_fin_1": "Winter, range 1: end",
+          "hiver_debut_2": "Winter, range 2: start (optional)",
+          "hiver_fin_2": "Winter, range 2: end (optional)"
         }
       }
     },
     "error": {
       "puissance_invalide": "This power does not exist for this option.",
-      "plages_invalides": "Expected format: HH:MM-HH:MM, comma separated."
+      "plage_incomplete": "Enter both the start and the end of this range, or clear both.",
+      "total_invalide": "The total must be 8 hours a day, without overlap. Check the hours on your bill."
     },
     "abort": {
       "already_configured": "The contract is already configured: change it from \"Configure\".",
@@ -80,19 +103,42 @@
         }
       },
       "hphc": {
-        "title": "Off-peak hours",
-        "description": "For the \"Current price\" sensor.",
+        "title": "Your off-peak hours",
+        "description": "They are on your bill or in your supplier's customer area. They are used by the \"Current price\" sensor.",
+        "menu_options": {
+          "hphc_annee": "The same all year round",
+          "hphc_saisons": "Different in summer and winter"
+        }
+      },
+      "hphc_annee": {
+        "title": "Off-peak hours, all year round",
+        "description": "8 hours a day in total, in one or two ranges. A range may span midnight, e.g. 22:00 to 06:00.",
         "data": {
-          "heures_creuses": "Off-peak hours of your meter, e.g. 22:00-06:00 (optional)"
-        },
-        "data_description": {
-          "heures_creuses": "They are on your bill. Several ranges allowed, comma separated. Without them, there is no \"Current price\" sensor."
+          "debut_1": "Range 1: start",
+          "fin_1": "Range 1: end",
+          "debut_2": "Range 2: start (optional)",
+          "fin_2": "Range 2: end (optional)"
+        }
+      },
+      "hphc_saisons": {
+        "title": "Off-peak hours, summer and winter",
+        "description": "8 hours a day in total for each season, in one or two ranges. Summer: 1 April to 31 October. Winter: 1 November to 31 March.",
+        "data": {
+          "ete_debut_1": "Summer, range 1: start",
+          "ete_fin_1": "Summer, range 1: end",
+          "ete_debut_2": "Summer, range 2: start (optional)",
+          "ete_fin_2": "Summer, range 2: end (optional)",
+          "hiver_debut_1": "Winter, range 1: start",
+          "hiver_fin_1": "Winter, range 1: end",
+          "hiver_debut_2": "Winter, range 2: start (optional)",
+          "hiver_fin_2": "Winter, range 2: end (optional)"
         }
       }
     },
     "error": {
-      "plages_invalides": "Expected format: HH:MM-HH:MM, comma separated.",
-      "puissance_invalide": "This power does not exist for this option."
+      "puissance_invalide": "This power does not exist for this option.",
+      "plage_incomplete": "Enter both the start and the end of this range, or clear both.",
+      "total_invalide": "The total must be 8 hours a day, without overlap. Check the hours on your bill."
     }
   },
   "selector": {

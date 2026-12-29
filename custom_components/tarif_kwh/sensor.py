@@ -20,6 +20,7 @@ from . import TarifKwhConfigEntry, grille
 from .const import (
     CONF_COULEUR_TEMPO,
     CONF_HEURES_CREUSES,
+    CONF_HEURES_CREUSES_HIVER,
     CONF_OPTION,
     CONF_POINTE_EJP,
     CONF_PUISSANCE,
@@ -58,7 +59,8 @@ async def async_setup_entry(
     heures_creuses = cfg.get(CONF_HEURES_CREUSES)
     pointe = cfg.get(CONF_POINTE_EJP)
     if option in ("base", "ejp") or (option == "tempo" and couleur) or (option == "hphc" and heures_creuses):
-        entites.append(PrixActuel(coordinator, entry, kva, couleur or pointe, heures_creuses))
+        hiver = cfg.get(CONF_HEURES_CREUSES_HIVER)
+        entites.append(PrixActuel(coordinator, entry, kva, couleur or pointe, heures_creuses, hiver))
     _retirer_entites_obsoletes(hass, entry, {e.unique_id for e in entites})
     async_add_entities(entites)
 
@@ -172,10 +174,22 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
     _attr_native_unit_of_measurement = UNITE_PRIX
     _attr_suggested_display_precision = 4
 
-    def __init__(self, coordinator, entry, kva: str, entite_suivie: str | None, heures_creuses: str | None) -> None:
+    def __init__(
+        self,
+        coordinator,
+        entry,
+        kva: str,
+        entite_suivie: str | None,
+        heures_creuses: str | None,
+        heures_creuses_hiver: str | None,
+    ) -> None:
         super().__init__(coordinator, entry, kva, "prix_actuel")
         self._entite_suivie = entite_suivie
         self._plages_hc = grille.parse_plages(heures_creuses) if heures_creuses else []
+        # Sans horaires d'hiver, les mêmes s'appliquent toute l'année.
+        self._plages_hc_hiver = (
+            grille.parse_plages(heures_creuses_hiver) if heures_creuses_hiver else self._plages_hc
+        )
         self._plages_tempo = grille.parse_plages(PLAGES_TEMPO_HC)
         self._plages_pointe = grille.parse_plages(PLAGES_EJP_POINTE)
         self._periode: str | None = None
@@ -280,7 +294,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
             self._option,
             dt_util.now().time(),
             couleur=couleur,
-            plages_hc=self._plages_hc,
+            plages_hc=self._plages_hc_hiver if grille.est_hiver(self._jour) else self._plages_hc,
             plages_tempo_hc=self._plages_tempo,
             jour_pointe=jour_pointe,
             plages_pointe=self._plages_pointe,

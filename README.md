@@ -18,8 +18,9 @@ Intégration Home Assistant (installable par [HACS](https://hacs.xyz)) qui expos
 > [raphaelh/tarif-kwh](https://github.com/raphaelh/tarif-kwh) (official sources, checked twice a day), read once a day
 > and cached locally; a new tariff applies at midnight on its effective date. Setup: add this repository as a custom
 > repository in HACS (category *Integration*), install, restart, then add *Tarif kWh*. Pick the option and power, then
-> the one setting that option needs: Tempo colour entity, EJP peak-day entity, or your meter's off-peak hours. The
-> interface is translated into English and French. Unofficial project, no warranty.
+> the one setting that option needs: Tempo colour entity, EJP peak-day entity, or your meter's off-peak hours
+> (one set for the whole year, or one for summer and one for winter). The interface is translated into English and
+> French. Unofficial project, no warranty.
 
 ## Installation
 
@@ -32,14 +33,14 @@ Intégration Home Assistant (installable par [HACS](https://hacs.xyz)) qui expos
 Un seul **contrat** : on choisit l'**option** (Base, HP/HC, Tempo, EJP) et la **puissance** (kVA). Les deux se changent
 ensuite dans **Configurer** (changement d'option ou de puissance du contrat). Les identifiants des entités ne contiennent
 ni l'option ni la puissance : le capteur *Prix actuel* garde le sien quand l'option change ; les capteurs par période de
-l'ancienne option sont supprimés et ceux de la nouvelle créés. Un second écran propose ensuite le seul réglage facultatif
-utile pour l'option choisie (aucun pour Base) :
+l'ancienne option sont supprimés et ceux de la nouvelle créés. Un second écran propose ensuite le seul réglage utile
+pour l'option choisie (aucun pour Base), facultatif en Tempo et EJP, obligatoire en HP/HC :
 
 | Réglage (option) | Sert à |
 |---|---|
 | Entité de la couleur Tempo (Tempo) | Calculer le capteur *Prix actuel* en Tempo. Les états `bleu`/`blanc`/`rouge` (ou `blue`/`white`/`red`) sont reconnus ; l'entité doit donner la couleur du **jour Tempo en cours** (qui change à 6 h). |
 | Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, le prix « normal » est utilisé tout le temps (attribut `jours_de_pointe_suivis: false`). |
-| Heures creuses (HP/HC) | Calculer le capteur *Prix actuel* en HP/HC, ex. `22:00-06:00` ou `01:30-07:30,12:30-14:30`. Elles sont propres à votre compteur (Enedis) et ne sont pas publiées. |
+| Heures creuses (HP/HC) | Calculer le capteur *Prix actuel* en HP/HC. Une ou deux plages, 8 heures par jour au total, identiques toute l'année ou différentes en été (1er avril au 31 octobre) et en hiver (1er novembre au 31 mars). Elles sont propres à votre compteur (Enedis), figurent sur votre facture et ne sont pas publiées : si Enedis les modifie, mettez-les à jour dans **Configurer**. |
 
 ### D'où viennent la couleur Tempo et les jours de pointe EJP ?
 
@@ -61,7 +62,7 @@ Un appareil *Tarif kWh* (un seul contrat) avec :
   normal, pointe.
 - **Abonnement** : TTC en `EUR/an` (attribut `abonnement_ttc_mensuel`).
 - **Date d'effet de la grille** (désactivé par défaut) : avec le statut de la grille et `ttc_estime`.
-- **Prix actuel** (Base ; EJP ; Tempo avec une entité couleur ; HP/HC avec des heures creuses) : le prix du kWh à cet instant,
+- **Prix actuel** (Base ; EJP ; Tempo avec une entité couleur ; HP/HC) : le prix du kWh à cet instant,
   utilisable comme « entité de prix » dans le tableau de bord **Énergie**.
 
 ### Dans le tableau Énergie

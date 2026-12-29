@@ -204,19 +204,21 @@ async def test_config_flow(hass):
     # Premier écran : option et puissance seulement.
     assert set(r["data_schema"].schema) == {"option", "puissance"}
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "hphc", "puissance": "9"})
-    # Second écran : le seul champ utile pour HP/HC.
-    assert r["type"] == "form" and r["step_id"] == "hphc"
-    assert set(r["data_schema"].schema) == {"heures_creuses"}
+    # Second écran en HP/HC : mêmes horaires toute l'année, ou été et hiver.
+    assert r["type"] == "menu" and r["step_id"] == "hphc"
+    assert r["menu_options"] == ["hphc_annee", "hphc_saisons"]
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "hphc_annee"})
+    assert r["type"] == "form" and r["step_id"] == "hphc_annee"
+    assert set(r["data_schema"].schema) == {"debut_1", "fin_1", "debut_2", "fin_2"}
 
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"heures_creuses": "22h-6h"})
-    assert r["errors"] == {"heures_creuses": "plages_invalides"}
-
-    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"heures_creuses": "22:00-06:00"})
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {"debut_1": "22:00:00", "fin_1": "06:00:00"}
+    )
     assert r["type"] == "create_entry"
     assert r["title"] == "Tarif kWh"
     assert r["data"] == {
         "option": "hphc", "puissance": "9", "couleur_tempo": None, "pointe_ejp": None,
-        "heures_creuses": "22:00-06:00",
+        "heures_creuses": "22:00-06:00", "heures_creuses_hiver": None,
     }
 
     # Un seul contrat : une seconde entrée est refusée.
@@ -225,11 +227,125 @@ async def test_config_flow(hass):
     assert r["reason"] == "single_instance_allowed"
 
 
+async def _ecran_horaires(hass, ecran):
+    r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "hphc", "puissance": "9"})
+    return await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": ecran})
+
+
+@pytest.mark.parametrize(
+    ("saisie", "erreurs"),
+    [
+        ({"debut_1": "22:00:00", "fin_1": "22:00:00"}, {"debut_1": "total_invalide"}),
+        ({"debut_1": "22:00:00", "fin_1": "05:00:00"}, {"debut_1": "total_invalide"}),
+        ({"debut_1": "23:00:00", "fin_1": "05:00:00", "debut_2": "13:00:00"}, {"fin_2": "plage_incomplete"}),
+        ({"debut_1": "23:00:00", "fin_1": "05:00:00", "fin_2": "15:00:00"}, {"debut_2": "plage_incomplete"}),
+    ],
+)
+async def test_config_flow_horaires_refuses(hass, saisie, erreurs):
+    r = await _ecran_horaires(hass, "hphc_annee")
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], saisie)
+    assert r["type"] == "form"
+    assert r["errors"] == erreurs
+    # La saisie reste affichée.
+    assert _proposes(r) == saisie
+
+
+def _proposes(r):
+    """Valeurs préremplies d'un formulaire."""
+    return {
+        str(cle): cle.description["suggested_value"]
+        for cle in r["data_schema"].schema
+        if cle.description["suggested_value"]
+    }
+
+
+async def test_config_flow_horaires_ete_hiver(hass):
+    r = await _ecran_horaires(hass, "hphc_saisons")
+    ete = {
+        "ete_debut_1": "01:00:00", "ete_fin_1": "06:00:00",
+        "ete_debut_2": "13:00:00", "ete_fin_2": "16:00:00",
+    }
+    # L'erreur désigne la saison fautive.
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {**ete, "hiver_debut_1": "22:30:00", "hiver_fin_1": "06:00:00"}
+    )
+    assert r["errors"] == {"hiver_debut_1": "total_invalide"}
+    r = await hass.config_entries.flow.async_configure(
+        r["flow_id"], {**ete, "hiver_debut_1": "22:30:00", "hiver_fin_1": "06:30:00"}
+    )
+    assert r["type"] == "create_entry"
+    assert r["data"]["heures_creuses"] == "01:00-06:00, 13:00-16:00"
+    assert r["data"]["heures_creuses_hiver"] == "22:30-06:30"
+
+
+def _hphc(**extra):
+    return MockConfigEntry(
+        domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN,
+        data={"option": "hphc", "puissance": "9", "heures_creuses": "01:00-06:00, 13:00-16:00", **extra},
+    )
+
+
+async def test_options_horaires_preremplis_et_retour_a_l_annee(hass, aioclient_mock, hphc_json):
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    entry = _hphc(heures_creuses_hiver="22:30-06:30")
+    await _installer(hass, entry)
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "hphc", "puissance": "9"})
+    assert r["type"] == "menu"
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "hphc_saisons"})
+    assert _proposes(r) == {
+        "ete_debut_1": "01:00:00", "ete_fin_1": "06:00:00",
+        "ete_debut_2": "13:00:00", "ete_fin_2": "16:00:00",
+        "hiver_debut_1": "22:30:00", "hiver_fin_1": "06:30:00",
+    }
+    hass.config_entries.options.async_abort(r["flow_id"])
+
+    # Retour aux mêmes horaires toute l'année : ceux d'hiver sont effacés.
+    r = await hass.config_entries.options.async_init(entry.entry_id)
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "hphc", "puissance": "9"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "hphc_annee"})
+    r = await hass.config_entries.options.async_configure(
+        r["flow_id"], {"debut_1": "22:00:00", "fin_1": "06:00:00"}
+    )
+    assert r["type"] == "create_entry"
+    assert r["data"]["heures_creuses"] == "22:00-06:00"
+    assert r["data"]["heures_creuses_hiver"] is None
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("hiver", "avant", "apres", "periodes"),
+    [
+        # 14h à Paris : creuse en été seulement.
+        ("22:30-06:30", "2026-10-31 13:00:00+00:00", "2026-11-01 13:00:00+00:00", ("hc", "hp")),
+        ("22:30-06:30", "2027-03-31 12:00:00+00:00", "2027-04-01 12:00:00+00:00", ("hp", "hc")),
+        # Sans horaires d'hiver : les mêmes toute l'année.
+        (None, "2026-10-31 13:00:00+00:00", "2026-11-01 13:00:00+00:00", ("hc", "hc")),
+    ],
+)
+async def test_prix_actuel_hphc_change_de_saison(
+    hass, aioclient_mock, hphc_json, freezer, hiver, avant, apres, periodes
+):
+    """Le passage été / hiver se fait à sa date, sans recharger l'intégration."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    prix = hphc_json["actuelle"]["puissances"]["9"]["prix_ttc"]
+    freezer.move_to(avant)
+    entry = _hphc(heures_creuses_hiver=hiver)
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_actuel").state) == prix[periodes[0]]
+    freezer.move_to(apres)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert float(_etat(hass, entry, "prix_actuel").state) == prix[periodes[1]]
+
+
 async def test_config_flow_base_un_seul_ecran(hass):
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {"option": "base", "puissance": "6"})
     assert r["type"] == "create_entry"
-    assert r["data"] == {"option": "base", "puissance": "6", "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None}
+    assert r["data"] == {"option": "base", "puissance": "6", "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None, "heures_creuses_hiver": None}
 
 
 @pytest.mark.parametrize(
@@ -243,7 +359,7 @@ async def test_config_flow_second_ecran(hass, option, puissance, champ, valeur):
     assert set(r["data_schema"].schema) == {champ}
     r = await hass.config_entries.flow.async_configure(r["flow_id"], {champ: valeur})
     assert r["type"] == "create_entry"
-    attendu = {"option": option, "puissance": puissance, "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None}
+    attendu = {"option": option, "puissance": puissance, "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None, "heures_creuses_hiver": None}
     attendu[champ] = valeur
     assert r["data"] == attendu
 
@@ -260,7 +376,7 @@ async def test_options_flow_vider_un_reglage(hass, aioclient_mock, tempo_json):
     assert cle.description == {"suggested_value": "sensor.couleur_tempo"}
     r = await hass.config_entries.options.async_configure(r["flow_id"], {})
     assert r["type"] == "create_entry"
-    assert r["data"] == {"option": "tempo", "puissance": "6", "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None}
+    assert r["data"] == {"option": "tempo", "puissance": "6", "couleur_tempo": None, "pointe_ejp": None, "heures_creuses": None, "heures_creuses_hiver": None}
     await hass.async_block_till_done()
     assert {**entry.data, **entry.options}["couleur_tempo"] is None
 
@@ -457,7 +573,10 @@ async def test_changer_d_option_garde_prix_actuel_et_retire_l_ancien(hass, aiocl
 
     r = await hass.config_entries.options.async_init(entry.entry_id)
     r = await hass.config_entries.options.async_configure(r["flow_id"], {"option": "hphc", "puissance": "9"})
-    r = await hass.config_entries.options.async_configure(r["flow_id"], {"heures_creuses": "22:00-06:00"})
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "hphc_annee"})
+    r = await hass.config_entries.options.async_configure(
+        r["flow_id"], {"debut_1": "22:00:00", "fin_1": "06:00:00"}
+    )
     assert r["type"] == "create_entry"
     # La couleur Tempo, inutile en HP/HC, est effacée.
     assert r["data"]["couleur_tempo"] is None
