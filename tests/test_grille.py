@@ -175,6 +175,11 @@ def test_periode_courante_ejp(grille_mod):
     assert f("ejp", time(12), jour_pointe=False, plages_pointe=pointe) == "normal"
     assert f("ejp", time(12), plages_pointe=pointe) is None  # sans entité
     assert f("ejp", time(12), jour_pointe=None, plages_pointe=pointe) is None  # entité inconnue
+    # De 1h à 7h, le prix est normal que le jour soit de pointe ou non.
+    assert f("ejp", time(0, 59), plages_pointe=pointe) is None
+    assert f("ejp", time(1), plages_pointe=pointe) == "normal"
+    assert f("ejp", time(6, 59), plages_pointe=pointe) == "normal"
+    assert f("ejp", time(7), plages_pointe=pointe) is None
 
 
 PARIS = ZoneInfo("Europe/Paris")
@@ -264,6 +269,41 @@ def test_couleurs_calendrier_rte_tempo(grille_mod):
 def test_couleurs_calendrier_textes_reconnus(grille_mod, evenement):
     couleurs = grille_mod.couleurs_calendrier([{"start": "2026-11-24", **evenement}])
     assert couleurs[date(2026, 11, 24)] in ("rouge", "blanc")
+
+
+def test_couleurs_calendrier_datees_a_l_heure_de_paris(grille_mod):
+    """Le même instant, écrit dans un autre fuseau, désigne le même jour Tempo."""
+    for debut in ("2026-11-24T06:00:00+01:00", "2026-11-24T05:00:00+00:00", "2026-11-23T21:00:00-08:00"):
+        evenement = {"start": debut, "description": "Jour Tempo Rouge"}
+        assert grille_mod.couleurs_calendrier([evenement]) == {date(2026, 11, 24): "rouge"}
+
+
+@pytest.mark.parametrize(
+    ("jour", "attendu"),
+    [
+        (date(2027, 1, 31), date(2026, 8, 1)),
+        (date(2027, 2, 1), date(2027, 2, 1)),
+        (date(2027, 7, 31), date(2027, 2, 1)),
+        (date(2027, 8, 1), date(2027, 8, 1)),
+    ],
+)
+def test_derniere_revision(grille_mod, jour, attendu):
+    assert grille_mod.derniere_revision(jour) == attendu
+
+
+def test_grille_sure(grille_mod):
+    """Passé une date de révision, une grille plus ancienne doit avoir été confirmée depuis."""
+    ancienne = {"date_effet": "2026-08-01", "statut": "confirme"}
+    sure = grille_mod.grille_sure
+    assert sure(ancienne, date(2027, 1, 31), None, False)
+    assert not sure(ancienne, date(2027, 2, 1), None, False)
+    assert not sure(ancienne, date(2027, 2, 1), date(2027, 1, 31), False)
+    assert sure(ancienne, date(2027, 2, 1), date(2027, 2, 1), False)  # révision reportée
+    # Un blocage seul ne retire pas une grille validée, mais bien une grille seulement proposée.
+    assert sure(ancienne, date(2027, 1, 31), None, True)
+    proposee = {"date_effet": "2027-02-01", "statut": "propose"}
+    assert sure(proposee, date(2027, 2, 1), None, False)
+    assert not sure(proposee, date(2027, 2, 1), None, True)
 
 
 def test_couleurs_calendrier_jamais_devinees(grille_mod):

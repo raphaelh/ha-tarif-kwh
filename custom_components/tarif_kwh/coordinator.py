@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -17,6 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from . import grille
 from .const import DOMAIN, INTERVALLE_LECTURE, INTERVALLE_REESSAI, SEUIL_DONNEES_ANCIENNES, URL_BASE
+from .traductions import libelle_option, traduire_refus
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,34 +51,58 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Dernière lecture réussie de la grille (200 valable ou 304), et raison du refus si le dernier
         # fichier reçu était inexploitable. Gardées dans le Store ; seule une lecture réussie efface le refus.
         self.grille_lue_le: datetime | None = None
-        self._refus: str | None = None
+        self._refus: str | None = None  # grille.Refus, ou simple texte venu du cache d'une ancienne version
         self._echec: str | None = None
+        # Vérification de la source la plus récente dont on sait qu'elle garde cette grille : fichier des
+        # prix et etat.json lus ensemble, publication « ok », aucune révision manquante. Gardée dans le Store.
+        self.confirmee_le: datetime | None = None
+        self._en_echec = False  # série d'échecs en cours, déjà signalée dans le journal
+        self.libelle_option = option
 
     async def _async_setup(self) -> None:
         """Recharge la dernière version enregistrée (utile si le réseau est coupé au démarrage)."""
+        self.libelle_option = await libelle_option(self.hass, self.option)
         stocke = await self._store.async_load()
-        if stocke and grille.valider(stocke.get("data"), self.option, dt_util.now().date()) is None:
+        if stocke and grille.valider(stocke.get("data"), self.option, dt_util.now(grille.FUSEAU).date()) is None:
             self._cache = stocke["data"]
             self._etag = stocke.get("etag")
             self.etat = stocke.get("etat")
             # Cache écrit par une version sans cette date : le délai part de maintenant.
             self.grille_lue_le = _date(stocke.get("grille_lue_le")) or dt_util.utcnow()
-            self._refus = stocke.get("refus")
+            self.confirmee_le = _date(stocke.get("confirmee_le"))
+            self._refus = grille.Refus.depuis_json(stocke.get("refus_detail")) or stocke.get("refus")
 
     async def _async_update_data(self) -> dict[str, Any]:
+        # etat.json d'abord : sa date ne peut alors pas être plus récente que le fichier des prix lu ensuite.
+        etat_lu = await self._lire_etat()
         data = await self._lire_grille()
-        await self._lire_etat()
+        lue = etat_lu and self.erreur_lecture is None
+        if lue and self.publication == "ok" and not self.revision_manquante:
+            self.confirmee_le = self.derniere_verification
+        # Grille à confirmer aujourd'hui ou demain : lectures rapprochées, pour ne pas attendre un jour.
+        demain = dt_util.now(grille.FUSEAU).date() + timedelta(days=1)
+        if self.grille_utilisable(demain) is None:
+            self.update_interval = INTERVALLE_REESSAI
         await self._store.async_save(
             {
                 "data": self._cache,
                 "etag": self._etag,
                 "etat": self.etat,
                 "grille_lue_le": self.grille_lue_le.isoformat() if self.grille_lue_le else None,
-                "refus": self._refus,
+                "confirmee_le": self.confirmee_le.isoformat() if self.confirmee_le else None,
+                "refus": str(self._refus) if self._refus else None,
+                "refus_detail": self._refus.vers_json() if isinstance(self._refus, grille.Refus) else None,
             }
         )
-        self._signaler()
+        await self._signaler()
         return data
+
+    def grille_utilisable(self, jour: date) -> dict[str, Any] | None:
+        """Grille en vigueur à `jour`, ou None si elle est peut-être périmée."""
+        g = grille.grille_en_vigueur(self._cache, jour) if self._cache else None
+        confirmee = self.confirmee_le.astimezone(grille.FUSEAU).date() if self.confirmee_le else None
+        bloquee = self.publication not in (None, "ok")
+        return g if g and grille.grille_sure(g, jour, confirmee, bloquee) else None
 
     async def _lire_grille(self) -> dict[str, Any]:
         session = async_get_clientsession(self.hass)
@@ -96,10 +121,10 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._echec = str(err) or type(err).__name__
             return self._repli(f"lecture de {self.url} impossible : {err}", err)
         except ValueError as err:
-            self._refus = "JSON invalide"
+            self._refus = grille.Refus("json_invalide")
             return self._repli(f"{self.url} inexploitable : {err}", err)
 
-        refus = grille.valider(data, self.option, dt_util.now().date())
+        refus = grille.valider(data, self.option, dt_util.now(grille.FUSEAU).date())
         if refus:
             self._refus = refus
             return self._repli(f"{self.url} inexploitable : {refus}")
@@ -112,10 +137,11 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _lecture_reussie(self) -> None:
         self.grille_lue_le = dt_util.utcnow()
         self._refus = self._echec = None
+        self._en_echec = False
         self.update_interval = INTERVALLE_LECTURE
 
-    async def _lire_etat(self) -> None:
-        """Sans etat.json (réseau, format), on garde le dernier connu : il vieillit et finit par alerter."""
+    async def _lire_etat(self) -> bool:
+        """Vrai si etat.json est lu. Sinon, on garde le dernier connu : il vieillit et finit par alerter."""
         url = f"{URL_BASE}/etat.json"
         try:
             async with async_get_clientsession(self.hass).get(url, timeout=aiohttp.ClientTimeout(total=30)) as reponse:
@@ -123,9 +149,11 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 etat = await reponse.json(content_type=None)
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.debug("lecture de %s impossible : %s", url, err)
-            return
+            return False
         if isinstance(etat, dict) and _date(etat.get("derniere_verification")):
             self.etat = etat
+            return True
+        return False
 
     @property
     def erreur_lecture(self) -> str | None:
@@ -137,10 +165,19 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return _date((self.etat or {}).get("derniere_verification"))
 
     @property
-    def publication(self) -> str | None:
-        return (((self.etat or {}).get("options") or {}).get(self.option) or {}).get("publication")
+    def _etat_option(self) -> dict[str, Any]:
+        return ((self.etat or {}).get("options") or {}).get(self.option) or {}
 
-    def _signaler(self) -> None:
+    @property
+    def publication(self) -> str | None:
+        return self._etat_option.get("publication")
+
+    @property
+    def revision_manquante(self) -> str | None:
+        """Échéance dont la source n'a pas trouvé la grille : elle ne peut alors pas confirmer l'ancienne."""
+        return self._etat_option.get("revision_manquante")
+
+    async def _signaler(self) -> None:
         """Alertes dans Paramètres > Réparations : source plus vérifiée, grille illisible, publication bloquée."""
         verif = self.derniere_verification
         source_ancienne = bool(verif and dt_util.utcnow() - verif > SEUIL_DONNEES_ANCIENNES)
@@ -149,7 +186,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.hass, DOMAIN, "donnees_anciennes", is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="donnees_anciennes",
                 translation_placeholders={
-                    "date": dt_util.as_local(verif).strftime("%d/%m/%Y"),
+                    "date": dt_util.as_local(verif).date().isoformat(),
                     "jours": str((dt_util.utcnow() - verif).days),
                     "url": f"{URL_BASE}/",
                 },
@@ -161,12 +198,15 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         lue = self.grille_lue_le
         injoignable = self._echec and lue and dt_util.utcnow() - lue > SEUIL_DONNEES_ANCIENNES
         if lue and (self._refus or (injoignable and not source_ancienne)):
+            raison = self.erreur_lecture
+            if isinstance(raison, grille.Refus):
+                raison = await traduire_refus(self.hass, raison)
             ir.async_create_issue(
                 self.hass, DOMAIN, "grille_illisible", is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="grille_illisible",
                 translation_placeholders={
-                    "date": dt_util.as_local(lue).strftime("%d/%m/%Y"),
-                    "raison": self.erreur_lecture,
+                    "date": dt_util.as_local(lue).date().isoformat(),
+                    "raison": raison,
                     "url": self.url,
                 },
             )
@@ -176,17 +216,30 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ir.async_create_issue(
                 self.hass, DOMAIN, "publication_bloquee", is_fixable=False, severity=ir.IssueSeverity.WARNING,
                 translation_key="publication_bloquee",
-                translation_placeholders={"option": self.option, "url": f"{URL_BASE}/etat.json"},
+                translation_placeholders={"option": self.libelle_option, "url": f"{URL_BASE}/etat.json"},
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, "publication_bloquee")
+
+        jour = dt_util.now(grille.FUSEAU).date()
+        if self._cache and self.grille_utilisable(jour) is None:
+            ir.async_create_issue(
+                self.hass, DOMAIN, "prix_perimes", is_fixable=False, severity=ir.IssueSeverity.WARNING,
+                translation_key="prix_perimes",
+                translation_placeholders={
+                    "date": grille.derniere_revision(jour).isoformat(), "url": f"{URL_BASE}/",
+                },
+            )
+        else:
+            ir.async_delete_issue(self.hass, DOMAIN, "prix_perimes")
 
     def _repli(self, message: str, cause: Exception | None = None) -> dict[str, Any]:
         """Garde la dernière version valable et réessaie dans une heure ; sans elle, l'échec est remonté."""
         if self._cache is not None:
             # Un seul avertissement par série d'échecs : les essais suivants sont en debug.
-            niveau = logging.DEBUG if self.update_interval == INTERVALLE_REESSAI else logging.WARNING
+            niveau = logging.DEBUG if self._en_echec else logging.WARNING
             _LOGGER.log(niveau, "%s ; dernière version connue conservée", message)
+            self._en_echec = True
             self.update_interval = INTERVALLE_REESSAI
             return self._cache
         raise UpdateFailed(message) from cause

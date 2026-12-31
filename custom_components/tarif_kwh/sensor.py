@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
@@ -26,8 +26,6 @@ from .const import (
     CONF_POINTE_EJP,
     CONF_PUISSANCE,
     DOMAIN,
-    LIBELLES_PERIODES,
-    OPTIONS,
     PLAGES_EJP_POINTE,
     PLAGES_TEMPO_HC,
     reglages,
@@ -100,24 +98,26 @@ class TarifKwhBase(CoordinatorEntity[TarifKwhCoordinator], SensorEntity):
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
-            manufacturer="tarif-kwh (non officiel)",
-            model=f"Tarif Bleu {OPTIONS[self._option]} - {cfg[CONF_PUISSANCE]} kVA",
+            manufacturer="raphaelh/tarif-kwh",
+            model=f"Tarif Bleu {coordinator.libelle_option} - {cfg[CONF_PUISSANCE]} kVA",
             entry_type=DeviceEntryType.SERVICE,
             configuration_url="https://raphaelh.github.io/tarif-kwh/",
         )
 
     @property
     def _jour(self) -> date:
-        return dt_util.now().date()
+        return dt_util.now(grille.FUSEAU).date()
 
     @property
     def _grille(self) -> dict[str, Any] | None:
-        return grille.grille_en_vigueur(self.coordinator.data, self._jour)
+        """None si elle est peut-être périmée : prix inconnus plutôt que faux."""
+        return self.coordinator.grille_utilisable(self._jour)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        # Chaque quart d'heure : minuit à Paris tombe sur l'un d'eux dans tous les fuseaux.
         self.async_on_remove(
-            async_track_time_change(self.hass, self._minuit, hour=0, minute=0, second=1)
+            async_track_time_change(self.hass, self._minuit, minute="/15", second=1)
         )
 
     @callback
@@ -126,14 +126,17 @@ class TarifKwhBase(CoordinatorEntity[TarifKwhCoordinator], SensorEntity):
 
 
 class PrixPeriode(TarifKwhBase):
-    _attr_translation_key = "prix"
     _attr_native_unit_of_measurement = UNITE_PRIX
     _attr_suggested_display_precision = 4
 
     def __init__(self, coordinator, entry, kva: str, periode: str) -> None:
         super().__init__(coordinator, entry, kva, f"prix_{periode}")
         self._periode = periode
-        self._attr_translation_placeholders = {"periode": LIBELLES_PERIODES.get(periode, periode)}
+        if periode in grille.PERIODES[self._option]:
+            self._attr_translation_key = f"prix_{periode}"
+        else:  # période ajoutée par la source : son code, faute de nom traduit
+            self._attr_translation_key = "prix"
+            self._attr_translation_placeholders = {"periode": periode}
 
     @property
     def native_value(self) -> float | None:
@@ -237,7 +240,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         l'historique de l'enregistreur : dernier état exploitable enregistré pendant la période.
 
         L'état d'avant la période est ignoré : il peut dater d'un autre jour."""
-        jour, debut, fin = grille.fenetre_ejp(dt_util.now())
+        jour, debut, fin = grille.fenetre_ejp(dt_util.now(grille.FUSEAU))
         if self._memoire and self._memoire[0] == jour:
             return
         if "recorder" not in self.hass.config.components or fin <= debut:
@@ -281,7 +284,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
             jour_pointe = self._jour_pointe(grille.normaliser_pointe(etat.state if etat else None))
         return grille.periode_courante(
             self._option,
-            dt_util.now().time(),
+            dt_util.now(grille.FUSEAU).time(),
             plages_hc=self._plages_hc_hiver if grille.est_hiver(self._jour) else self._plages_hc,
             jour_pointe=jour_pointe,
             plages_pointe=self._plages_pointe,
@@ -292,10 +295,12 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
 
         De 1h à minuit, c'est la valeur actuelle de l'entité ; à défaut, la dernière valeur
         valide du même jour. De 0h à 1h, la pointe est celle de la veille, retenue ou relue
-        dans l'historique.
+        dans l'historique. Hors saison, aucun jour n'est de pointe, quoi qu'indique l'entité.
         """
-        maintenant = dt_util.now()
+        maintenant = dt_util.now(grille.FUSEAU)
         jour, _, _ = grille.fenetre_ejp(maintenant)
+        if not grille.est_hiver(jour):
+            return False
         if courant is not None and maintenant.hour >= 1:
             self._memoire = (jour, courant)
             return courant
@@ -336,7 +341,7 @@ class PrixActuelTempo(PrixActuel):
 
     @property
     def _jour_tempo(self) -> date:
-        return grille.jour_tempo(dt_util.now())
+        return grille.jour_tempo(dt_util.now(grille.FUSEAU))
 
     async def _restaurer(self) -> None:
         dernier = await self.async_get_last_extra_data()
@@ -368,7 +373,7 @@ class PrixActuelTempo(PrixActuel):
         self._lecture_en_cours = True
         try:
             hier = self._jour_tempo - timedelta(days=1)
-            debut = dt_util.start_of_local_day(hier)
+            debut = datetime.combine(hier, time(0), tzinfo=grille.FUSEAU)
             async with asyncio.timeout(DELAI_CALENDRIER):
                 reponse = await self.hass.services.async_call(
                     "calendar",
@@ -400,7 +405,7 @@ class PrixActuelTempo(PrixActuel):
         Les essais s'espacent : chaque appel est enregistré dans l'historique.
         """
         super()._tick(now)
-        maintenant = dt_util.now()
+        maintenant = dt_util.now(grille.FUSEAU)
         if self._jour_tempo in self._couleurs:
             self._manque_depuis = None
             relire = maintenant.minute == 0
@@ -421,7 +426,7 @@ class PrixActuelTempo(PrixActuel):
     def _calculer_periode(self) -> str | None:
         return grille.periode_courante(
             self._option,
-            dt_util.now().time(),
+            dt_util.now(grille.FUSEAU).time(),
             couleur=self._couleurs.get(self._jour_tempo),
             plages_tempo_hc=self._plages_tempo,
         )

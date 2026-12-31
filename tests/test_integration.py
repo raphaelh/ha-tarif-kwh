@@ -1,5 +1,6 @@
 """Tests avec Home Assistant (pytest-homeassistant-custom-component)."""
 
+import copy
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -39,7 +40,7 @@ def etat_site(aioclient_mock):
     from homeassistant.util import dt as dt_util
     from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
-    etat: dict = {"options": {"tempo": {"publication": "ok"}}}
+    etat: dict = {"options": {o: {"publication": "ok"} for o in ("base", "hphc", "tempo", "ejp")}}
 
     async def repondre(method, url, data):
         if "exc" in etat:
@@ -474,6 +475,59 @@ async def test_ejp_0h_1h_sans_observation_inconnu(hass, aioclient_mock, ejp_json
     assert _etat(hass, entry, "prix_actuel").state == "unknown"
 
 
+@pytest.mark.parametrize(
+    ("maintenant", "indicateur", "attendu"),
+    [
+        # De 1h à 7h, toujours le prix normal ; ensuite, il dépend du jour.
+        ("2026-11-24T00:59:00+01:00", "unavailable", None),
+        ("2026-11-24T01:00:00+01:00", "unavailable", "normal"),
+        ("2026-11-24T06:59:00+01:00", "unavailable", "normal"),
+        ("2026-11-24T07:00:00+01:00", "unavailable", None),
+        # Aucun jour de pointe du 1er avril au 31 octobre ; celui du 31 mars court jusqu'à 1h.
+        ("2027-03-31T12:00:00+02:00", "unavailable", None),
+        ("2027-04-01T00:30:00+02:00", "unavailable", None),
+        ("2027-04-01T12:00:00+02:00", "unavailable", "normal"),
+        ("2027-10-31T12:00:00+01:00", "unavailable", "normal"),
+        ("2027-11-01T00:30:00+01:00", "unavailable", "normal"),
+        ("2027-11-01T07:00:00+01:00", "unavailable", None),
+        # Hors saison, le calendrier officiel prime sur l'entité.
+        ("2027-07-01T12:00:00+02:00", "on", "normal"),
+    ],
+)
+async def test_ejp_prix_normal_certain(
+    hass, aioclient_mock, ejp_json, freezer, maintenant, indicateur, attendu
+):
+    await hass.config.async_set_time_zone("Europe/Paris")
+    freezer.move_to(maintenant)
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    hass.states.async_set("binary_sensor.ejp_pointe", indicateur)
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    etat = _etat(hass, entry, "prix_actuel").state
+    if attendu is None:
+        assert etat == "unknown"
+    else:
+        assert float(etat) == ejp_json["actuelle"]["puissances"]["12"]["prix_ttc"][attendu]
+
+
+async def test_ejp_pointe_du_31_mars_jusqu_a_1h(hass, aioclient_mock, ejp_json, freezer):
+    """Le dernier jour de pointe possible déborde sur le 1er avril, hors saison."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    prix = ejp_json["actuelle"]["puissances"]["12"]["prix_ttc"]
+    freezer.move_to("2027-03-31T23:59:00+02:00")
+    hass.states.async_set("binary_sensor.ejp_pointe", "on")
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_actuel").state) == prix["pointe"]
+
+    for heure, attendu in (("00:00", "pointe"), ("00:59", "pointe"), ("01:00", "normal"), ("12:00", "normal")):
+        freezer.move_to(f"2027-04-01T{heure}:00+02:00")
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+        assert float(_etat(hass, entry, "prix_actuel").state) == prix[attendu], heure
+
+
 async def test_ejp_0h_1h_relit_la_veille_dans_l_historique(recorder_mock, hass, aioclient_mock, ejp_json, freezer):
     """Installation ou redémarrage à 0h30, sans valeur retenue : la veille vient de l'historique."""
     await hass.config.async_set_time_zone("Europe/Paris")
@@ -577,6 +631,78 @@ async def test_calendrier_tempo_change_de_couleur_a_6h_pile(hass, aioclient_mock
     assert float(_etat(hass, entry, "prix_actuel").state) == p6["bleu_hc"]
     await _a(hass, freezer, "2026-11-24 05:00:00+00:00")  # 6h00
     assert float(_etat(hass, entry, "prix_actuel").state) == p6["rouge_hp"]
+
+
+AUTRES_FUSEAUX = pytest.mark.parametrize("fuseau", ["UTC", "America/Los_Angeles", "Asia/Kolkata"])
+
+
+@AUTRES_FUSEAUX
+async def test_autre_fuseau_ejp(hass, aioclient_mock, ejp_json, freezer, fuseau):
+    """Les périodes suivent l'heure de Paris, quel que soit le fuseau de Home Assistant."""
+    await hass.config.async_set_time_zone(fuseau)
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    hass.states.async_set("binary_sensor.ejp_pointe", "on")
+    freezer.move_to("2026-11-24T06:59:00+01:00")
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    for instant, periode in (
+        ("2026-11-24T06:59:00+01:00", "normal"),
+        ("2026-11-24T07:00:00+01:00", "pointe"),
+        ("2026-11-25T00:59:00+01:00", "pointe"),
+        ("2026-11-25T01:00:00+01:00", "normal"),
+    ):
+        await _a(hass, freezer, instant)
+        assert _etat(hass, entry, "prix_actuel").attributes["periode"] == periode, instant
+
+
+@AUTRES_FUSEAUX
+async def test_autre_fuseau_hphc(hass, aioclient_mock, hphc_json, freezer, fuseau):
+    await hass.config.async_set_time_zone(fuseau)
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    freezer.move_to("2026-11-24T21:59:00+01:00")
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN,
+        data={"option": "hphc", "puissance": "6", "heures_creuses": "22:00-06:00"},
+    )
+    await _installer(hass, entry)
+    for instant, periode in (
+        ("2026-11-24T21:59:00+01:00", "hp"),
+        ("2026-11-24T22:00:00+01:00", "hc"),
+        ("2026-11-25T05:59:00+01:00", "hc"),
+        ("2026-11-25T06:00:00+01:00", "hp"),
+    ):
+        await _a(hass, freezer, instant)
+        assert _etat(hass, entry, "prix_actuel").attributes["periode"] == periode, instant
+
+
+@AUTRES_FUSEAUX
+async def test_autre_fuseau_tempo(hass, aioclient_mock, tempo_json, freezer, calendrier, fuseau):
+    await hass.config.async_set_time_zone(fuseau)
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier.update({"2026-11-23T06:00:00+01:00": "Bleu", "2026-11-24T06:00:00+01:00": "Rouge"})
+    freezer.move_to("2026-11-24T05:59:00+01:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "bleu_hc"
+    await _a(hass, freezer, "2026-11-24T06:00:00+01:00")
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] == "rouge_hp"
+
+
+@AUTRES_FUSEAUX
+async def test_autre_fuseau_nouvelle_grille_a_minuit(hass, aioclient_mock, tempo_json, freezer, fuseau):
+    """La nouvelle grille s'applique à minuit à Paris, sans attendre minuit dans Home Assistant."""
+    await hass.config.async_set_time_zone(fuseau)
+    prochaine = copy.deepcopy(tempo_json["actuelle"])
+    prochaine["date_effet"] = "2027-02-01"
+    prochaine["puissances"]["6"]["prix_ttc"]["bleu_hc"] = 0.1234
+    aioclient_mock.get(URL, json={**tempo_json, "prochaine": prochaine})
+    freezer.move_to("2027-01-31T23:59:00+01:00")
+    entry = _entree()
+    await _installer(hass, entry)
+    ancien = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]["bleu_hc"]
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == ancien
+    await _a(hass, freezer, "2027-02-01T00:00:01+01:00")
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == 0.1234
 
 
 async def test_calendrier_tempo_changement_d_heure(hass, aioclient_mock, tempo_json, freezer, calendrier):
@@ -899,7 +1025,8 @@ async def test_diagnostics(hass, aioclient_mock, tempo_json):
     diag = await async_get_config_entry_diagnostics(hass, entry)
     assert diag["reglages"]["couleur_tempo"] == "sensor.couleur_tempo"
     assert diag["lecture"].pop("grille_lue_le")
-    assert diag["lecture"] == {"url": URL, "derniere_reussie": True, "derniere_erreur": None, "etag": '"v1"'}
+    assert diag["lecture"] == {"url": URL, "derniere_reussie": True, "derniere_erreur": None, "confirmee_le": entry.runtime_data.etat["derniere_verification"],
+        "etag": '"v1"'}
     assert diag["donnees"]["actuelle"]["date_effet"] == tempo_json["actuelle"]["date_effet"]
     assert "18" in diag["donnees"]["actuelle"]["puissances"]
     assert diag["donnees"]["prochaine"] is None
@@ -993,6 +1120,116 @@ async def test_alerte_source_ancienne_retrouvee_apres_redemarrage(hass, aioclien
     assert _issues(hass) == {"donnees_anciennes"}
 
 
+def _prochaine(tempo_json, **extra):
+    p = copy.deepcopy(tempo_json["actuelle"])
+    p.update({"date_effet": "2027-02-01", "statut": "propose", **extra})
+    p["puissances"]["6"]["prix_ttc"]["bleu_hc"] = 0.1234
+    return p
+
+
+async def _avant_revision(hass, aioclient_mock, freezer, donnees):
+    """Installation le 31 janvier 2027 à 23h50 (Paris), source à jour."""
+    freezer.move_to("2027-01-31T23:50:00+01:00")
+    aioclient_mock.get(URL, json=donnees)
+    entry = _entree()
+    await _installer(hass, entry)
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == donnees["actuelle"]["puissances"]["6"]["prix_ttc"]["bleu_hc"]
+    return entry
+
+
+async def test_prix_perimes_inconnus_a_la_revision(hass, aioclient_mock, tempo_json, etat_site, freezer):
+    """1er février sans nouvelle grille ni source joignable : inconnu et alerte, puis retour seul."""
+    entry = await _avant_revision(hass, aioclient_mock, freezer, tempo_json)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, exc=ClientError("coupé"))
+    etat_site["exc"] = ClientError("coupé")
+    await _a(hass, freezer, "2027-02-01T00:00:01+01:00")
+    for cle in ("prix_bleu_hc", "prix_rouge_hp", "abonnement"):
+        assert _etat(hass, entry, cle).state == "unknown", cle
+    await _a(hass, freezer, "2027-02-01T01:00:01+01:00")  # la veille, la lecture est déjà passée à une heure
+    assert _issues(hass) == {"prix_perimes"}
+
+    # Redémarrage hors ligne : toujours inconnu.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _etat(hass, entry, "prix_bleu_hc").state == "unknown"
+
+    aioclient_mock.clear_requests()
+    del etat_site["exc"]
+    aioclient_mock.get(URL, json={**tempo_json, "actuelle": _prochaine(tempo_json, statut="en_vigueur")})
+    await _a(hass, freezer, "2027-02-01T03:00:00+01:00")
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == 0.1234
+    assert _issues(hass) == set()
+
+
+async def test_revision_reportee_confirmee_par_la_source(hass, aioclient_mock, tempo_json, etat_site, freezer):
+    """Site joignable mais pas revérifié depuis la révision : inconnu jusqu'à la collecte suivante."""
+    entry = await _avant_revision(hass, aioclient_mock, freezer, tempo_json)
+    etat_site["derniere_verification"] = "2027-01-31T17:20:00+00:00"
+    await _a(hass, freezer, "2027-02-01T01:00:00+01:00")
+    assert _etat(hass, entry, "prix_bleu_hc").state == "unknown"
+    etat_site["derniere_verification"] = "2027-02-01T05:20:00+00:00"
+    await _a(hass, freezer, "2027-02-01T07:00:00+01:00")
+    ancien = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]["bleu_hc"]
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == ancien
+    assert _issues(hass) == set()
+
+    # Une panne plus tard ne remet pas en cause cette confirmation.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, exc=ClientError("coupé"))
+    await _a(hass, freezer, "2027-02-03T07:00:00+01:00")
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == ancien
+
+
+async def test_revision_manquante_signalee_par_la_source(hass, aioclient_mock, tempo_json, etat_site, freezer):
+    """La source tourne mais n'a pas trouvé la nouvelle grille : elle ne confirme pas l'ancienne."""
+    etat_site["options"]["tempo"]["revision_manquante"] = "2027-02-01"
+    entry = await _avant_revision(hass, aioclient_mock, freezer, tempo_json)
+    await _a(hass, freezer, "2027-02-01T08:00:00+01:00")
+    assert _etat(hass, entry, "prix_bleu_hc").state == "unknown"
+    assert _issues(hass) == {"prix_perimes"}
+
+    # Révision déclarée reportée côté source : l'ancienne grille est confirmée.
+    etat_site["options"]["tempo"]["revision_manquante"] = None
+    await _a(hass, freezer, "2027-02-01T10:00:00+01:00")
+    ancien = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]["bleu_hc"]
+    assert float(_etat(hass, entry, "prix_bleu_hc").state) == ancien
+    assert _issues(hass) == set()
+
+
+async def test_etat_recent_ne_confirme_pas_une_grille_non_relue(hass, aioclient_mock, tempo_json, freezer):
+    """La source tourne, mais le fichier des prix est injoignable : rien ne dit qu'il n'a pas changé."""
+    entry = await _avant_revision(hass, aioclient_mock, freezer, tempo_json)
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, exc=ClientError("coupé"))
+    await _a(hass, freezer, "2027-02-01T08:00:00+01:00")
+    assert _etat(hass, entry, "prix_bleu_hc").state == "unknown"
+
+
+async def test_revision_bloquee_par_la_source(hass, aioclient_mock, tempo_json, etat_site, freezer):
+    """Nouvelle grille bloquée : l'ancienne vaut jusqu'au 31 janvier, puis le prix est inconnu."""
+    etat_site["options"]["tempo"]["publication"] = "bloquee"
+    entry = await _avant_revision(hass, aioclient_mock, freezer, tempo_json)
+    assert _issues(hass) == {"publication_bloquee"}
+    await _a(hass, freezer, "2027-02-01T08:00:00+01:00")
+    assert _etat(hass, entry, "prix_bleu_hc").state == "unknown"
+    assert _issues(hass) == {"publication_bloquee", "prix_perimes"}
+
+
+@pytest.mark.parametrize(("publication", "attendu"), [("ok", "0.1234"), ("bloquee", "unknown")])
+async def test_grille_proposee_appliquee_sauf_si_contestee(
+    hass, aioclient_mock, tempo_json, etat_site, freezer, publication, attendu
+):
+    """La prochaine grille s'applique hors ligne à minuit, sauf si la source l'a bloquée entre-temps."""
+    etat_site["options"]["tempo"]["publication"] = publication
+    entry = await _avant_revision(hass, aioclient_mock, freezer, {**tempo_json, "prochaine": _prochaine(tempo_json)})
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(URL, exc=ClientError("coupé"))
+    etat_site["exc"] = ClientError("coupé")
+    await _a(hass, freezer, "2027-02-01T00:00:01+01:00")
+    assert _etat(hass, entry, "prix_bleu_hc").state == attendu
+
+
 async def test_alerte_publication_bloquee(hass, aioclient_mock, tempo_json, etat_site):
     etat_site["options"] = {"tempo": {"publication": "bloquee"}, "base": {"publication": "ok"}}
     aioclient_mock.get(URL, json=tempo_json)
@@ -1023,7 +1260,7 @@ async def test_alerte_grille_refusee_immediate_puis_retablie(hass, aioclient_moc
     aioclient_mock.get(URL, **reponse)
     await entry.runtime_data.async_refresh()
     assert _issues(hass) == {"grille_illisible"}
-    assert _raison(hass)["date"] == "24/11/2026"
+    assert _raison(hass)["date"] == "2026-11-24"
     assert _raison(hass)["raison"]
     assert entry.runtime_data.data == tempo_json
 
@@ -1085,7 +1322,7 @@ async def test_alerte_grille_injoignable_apres_7_jours(hass, aioclient_mock, tem
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert _issues(hass) == {"grille_illisible"}
-    assert _raison(hass)["date"] == "24/11/2026"
+    assert _raison(hass)["date"] == "2026-11-24"
     assert entry.runtime_data.data == tempo_json
 
     aioclient_mock.clear_requests()
@@ -1108,3 +1345,58 @@ async def test_alerte_grille_cache_d_une_ancienne_version(hass, hass_storage, ai
     freezer.move_to("2026-12-02 10:00:00+00:00")
     await entry.runtime_data.async_refresh()
     assert _issues(hass) == {"grille_illisible"}
+
+
+async def test_textes_en_anglais(hass, aioclient_mock, hphc_json, etat_site):
+    """Serveur en anglais : ni les capteurs, ni l'appareil, ni les alertes ne gardent de texte français."""
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import issue_registry as ir
+
+    url = "https://raphaelh.github.io/tarif-kwh/hphc.json"
+    hass.config.language = "en"
+    etat_site["options"] = {"hphc": {"publication": "bloquee"}}
+    hphc_json["periodes"].append("nouvelle")
+    aioclient_mock.get(url, json=hphc_json)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN, data={"option": "hphc", "puissance": "6"}
+    )
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_hp").name == "Tarif kWh Peak price"
+    assert _etat(hass, entry, "prix_hc").name == "Tarif kWh Off-peak price"
+    assert _etat(hass, entry, "prix_nouvelle").name == "Tarif kWh Price nouvelle"
+    (appareil,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert appareil.model == "Tarif Bleu Peak / off-peak - 6 kVA"
+    bloquee = ir.async_get(hass).async_get_issue(DOMAIN, "publication_bloquee")
+    assert bloquee.translation_placeholders["option"] == "Peak / off-peak"
+
+    hphc_json["actuelle"]["puissances"] = {}
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(url, json=hphc_json)
+    await entry.runtime_data.async_refresh()
+    assert _raison(hass)["raison"] == "current tariff: no power rating"
+
+    # Après un redémarrage hors ligne, le motif gardé dans le cache est toujours traduit.
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(url, exc=ClientError("coupé"))
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _raison(hass)["raison"] == "current tariff: no power rating"
+
+
+async def test_noms_francais_inchanges(hass, aioclient_mock, tempo_json):
+    hass.config.language = "fr"
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_bleu_hc").name == "Tarif kWh Prix Bleu HC"
+
+
+async def test_refus_du_cache_d_une_ancienne_version(hass, hass_storage, aioclient_mock, tempo_json):
+    """Motif enregistré en texte seul par une ancienne version : affiché tel quel."""
+    hass_storage[f"{DOMAIN}.tempo"] = {
+        "version": 1, "minor_version": 1, "key": f"{DOMAIN}.tempo",
+        "data": {"data": tempo_json, "etag": None, "etat": None, "refus": "aucune puissance"},
+    }
+    aioclient_mock.get(URL, status=404)
+    await _installer(hass, _entree())
+    assert _raison(hass)["raison"] == "aucune puissance"
