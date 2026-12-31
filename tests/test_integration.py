@@ -2,6 +2,7 @@
 
 import copy
 from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 from aiohttp import ClientError
@@ -1458,3 +1459,107 @@ async def test_attributs_bruts_en_anglais(hass, aioclient_mock, hphc_json):
     await _installer(hass, entry)
     assert _etat(hass, entry, "prix_actuel").attributes["periode"] in ("hp", "hc")
     assert _etat(hass, entry, "abonnement").attributes["puissance_kva"] == "6"
+
+
+def _changement(hass, entry):
+    """Heure du changement (à Paris) et prochain prix, None si inconnus."""
+    heure, prix = _etat(hass, entry, "heure_changement").state, _etat(hass, entry, "prochain_prix").state
+    return (
+        None if heure == "unknown" else datetime.fromisoformat(heure).astimezone(ZoneInfo("Europe/Paris")).isoformat(),
+        None if prix == "unknown" else float(prix),
+    )
+
+
+@AUTRES_FUSEAUX
+async def test_prochain_changement_hphc(hass, aioclient_mock, hphc_json, freezer, fuseau):
+    await hass.config.async_set_time_zone(fuseau)
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    prix = hphc_json["actuelle"]["puissances"]["9"]["prix_ttc"]
+    freezer.move_to("2026-11-24T12:00:00+01:00")
+    entry = _hphc()  # creuses de 1h à 6h et de 13h à 16h
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "heure_changement").attributes["device_class"] == "timestamp"
+    assert _changement(hass, entry) == ("2026-11-24T13:00:00+01:00", prix["hc"])
+    await _a(hass, freezer, "2026-11-24T13:00:00+01:00")
+    assert _changement(hass, entry) == ("2026-11-24T16:00:00+01:00", prix["hp"])
+    await _a(hass, freezer, "2026-11-24T16:00:00+01:00")
+    assert _changement(hass, entry) == ("2026-11-25T01:00:00+01:00", prix["hc"])
+
+
+async def test_prochain_changement_tempo(hass, aioclient_mock, tempo_json, freezer, calendrier):
+    """Le prix de 6h attend la couleur du lendemain, puis suit la relecture du calendrier."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    p6 = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]
+    calendrier["2026-11-23T06:00:00+01:00"] = "Bleu"
+    freezer.move_to("2026-11-23T12:00:00+01:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _changement(hass, entry) == ("2026-11-23T22:00:00+01:00", p6["bleu_hc"])
+    await _a(hass, freezer, "2026-11-23T22:00:00+01:00")
+    assert _changement(hass, entry) == ("2026-11-24T06:00:00+01:00", None)
+
+    calendrier["2026-11-24T06:00:00+01:00"] = "Rouge"
+    await _a(hass, freezer, "2026-11-23T23:00:00+01:00")
+    assert _changement(hass, entry) == ("2026-11-24T06:00:00+01:00", p6["rouge_hp"])
+    await _a(hass, freezer, "2026-11-24T00:30:00+01:00")
+    assert _changement(hass, entry) == ("2026-11-24T06:00:00+01:00", p6["rouge_hp"])
+
+
+async def test_prochain_changement_tempo_couleur_lue_au_demarrage(
+    hass, aioclient_mock, tempo_json, freezer, calendrier
+):
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json=tempo_json)
+    calendrier["2026-11-24T06:00:00+01:00"] = "Blanc"  # celle du 23 manque
+    freezer.move_to("2026-11-23T23:10:00+01:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").state == "unknown"
+    blanc = tempo_json["actuelle"]["puissances"]["6"]["prix_ttc"]["blanc_hp"]
+    assert _changement(hass, entry) == ("2026-11-24T06:00:00+01:00", blanc)
+
+
+@pytest.mark.parametrize("connue", [True, False])
+async def test_prochain_changement_a_la_revision(hass, aioclient_mock, tempo_json, freezer, calendrier, connue):
+    """À minuit, le nouveau prix s'il est connu ; sinon inconnu, jamais l'ancien."""
+    await hass.config.async_set_time_zone("Europe/Paris")
+    aioclient_mock.get(URL, json={**tempo_json, "prochaine": _prochaine(tempo_json) if connue else None})
+    calendrier["2027-01-31T06:00:00+01:00"] = "Bleu"
+    freezer.move_to("2027-01-31T23:00:00+01:00")
+    entry = _entree(couleur_tempo=CALENDRIER)
+    await _installer(hass, entry)
+    assert _changement(hass, entry) == ("2027-02-01T00:00:00+01:00", 0.1234 if connue else None)
+
+
+async def test_pas_de_prochain_changement_en_ejp(hass, aioclient_mock, hphc_json, ejp_json):
+    """Passage de HP/HC à EJP : les deux capteurs sont retirés."""
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    entry = _hphc()
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prochain_prix")
+    hass.config_entries.async_update_entry(
+        entry, options={"option": "ejp", "puissance": "12", "pointe_ejp": "binary_sensor.ejp_pointe"}
+    )
+    await hass.async_block_till_done()
+    reg = er.async_get(hass)
+    assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_prix_actuel")
+    for cle in ("prochain_prix", "heure_changement"):
+        assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{cle}") is None
+
+
+async def test_pas_de_prochain_changement_en_base(hass, aioclient_mock, hphc_json):
+    donnees = copy.deepcopy(hphc_json)
+    donnees.update(option="base", periodes=["base"])
+    for p in donnees["actuelle"]["puissances"].values():
+        p["prix_ttc"] = {"base": 0.2}
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/base.json", json=donnees)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN, data={"option": "base", "puissance": "6"}
+    )
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel")
+    reg = er.async_get(hass)
+    for cle in ("prochain_prix", "heure_changement"):
+        assert reg.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{cle}") is None

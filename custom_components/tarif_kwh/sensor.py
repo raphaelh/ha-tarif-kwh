@@ -1,9 +1,10 @@
-"""Capteurs : prix de chaque période, abonnement, date d'effet et prix actuel."""
+"""Capteurs : prix de chaque période, abonnement, date d'effet, prix actuel et prochain changement."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -67,10 +68,16 @@ async def async_setup_entry(
         if option == "tempo":
             # Une autre entité (réglage d'une ancienne version) est remplacée par le calendrier de RTE Tempo.
             suivie = calendrier_rte_tempo(hass, couleur) or couleur
-            entites.append(PrixActuelTempo(coordinator, entry, kva, suivie, None, None))
+            actuel = PrixActuelTempo(coordinator, entry, kva, suivie, None, None)
         else:
             suivie = pointe if option == "ejp" else None
-            entites.append(PrixActuel(coordinator, entry, kva, suivie, heures_creuses, hiver))
+            actuel = PrixActuel(coordinator, entry, kva, suivie, heures_creuses, hiver)
+        entites.append(actuel)
+        if option in ("hphc", "tempo"):
+            entites += [
+                ProchainPrix(coordinator, entry, kva, actuel),
+                HeureChangement(coordinator, entry, kva, actuel),
+            ]
     _retirer_entites_obsoletes(hass, entry, {e.unique_id for e in entites})
     async_add_entities(entites)
 
@@ -211,6 +218,8 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         # Il sert quand l'entité est indisponible, et à 0h-1h (tranche qui appartient encore
         # au jour de pointe de la veille).
         self._memoire: tuple[date, bool] | None = None
+        # Mises à jour des capteurs du prochain changement, qui se servent des données de celui-ci.
+        self.suiveurs: list[Callable[[], None]] = []
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -285,9 +294,40 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
         return grille.periode_courante(
             self._option,
             dt_util.now(grille.FUSEAU).time(),
-            plages_hc=self._plages_hc_hiver if grille.est_hiver(self._jour) else self._plages_hc,
+            plages_hc=self._plages_creuses(self._jour),
             jour_pointe=jour_pointe,
             plages_pointe=self._plages_pointe,
+        )
+
+    def _plages_creuses(self, jour: date) -> list[grille.Plage]:
+        return self._plages_hc_hiver if grille.est_hiver(jour) else self._plages_hc
+
+    def _periode_a(self, instant: datetime) -> str | None:
+        """Période à un instant de Paris, présent ou futur (HP/HC et Tempo)."""
+        return grille.periode_courante(
+            self._option, instant.time(), plages_hc=self._plages_creuses(instant.date())
+        )
+
+    def prochain_changement(self) -> tuple[datetime | None, float | None]:
+        """Heure du prochain changement de prix et nouveau prix, chacun None s'il n'est pas certain."""
+
+        def situation(instant: datetime) -> tuple[bool, Any]:
+            # La couleur Tempo n'y est pas : elle ne change qu'à 6h, avec la fin des heures creuses.
+            jour = instant.date()
+            prix = grille.puissance(self.coordinator.grille_utilisable(jour), self._kva)
+            return (
+                grille.dans_plages(instant.time(), self._plages_creuses(jour)),
+                prix and prix.get("prix_ttc"),
+            )
+
+        instant = grille.prochain_changement(
+            dt_util.now(grille.FUSEAU), situation, self._plages_hc + self._plages_hc_hiver
+        )
+        periode = self._periode_a(instant) if instant else None
+        if periode is None:
+            return instant, None
+        return instant, grille.prix_ttc(
+            self.coordinator.grille_utilisable(instant.date()), self._kva, periode
         )
 
     def _jour_pointe(self, courant: bool | None) -> bool | None:
@@ -334,7 +374,7 @@ class PrixActuelTempo(PrixActuel):
 
     def __init__(self, *args: Any) -> None:
         super().__init__(*args)
-        self._plages_tempo = grille.parse_plages(PLAGES_TEMPO_HC)
+        self._plages_hc = self._plages_hc_hiver = grille.parse_plages(PLAGES_TEMPO_HC)
         self._couleurs: dict[date, str] = {}
         self._lecture_en_cours = False
         self._manque_depuis: datetime | None = None
@@ -397,6 +437,8 @@ class PrixActuelTempo(PrixActuel):
     async def _relire(self) -> None:
         await self._lire_calendrier()
         self.async_write_ha_state()
+        for actualiser in self.suiveurs:
+            actualiser()
 
     @callback
     def _tick(self, now: Any) -> None:
@@ -424,13 +466,54 @@ class PrixActuelTempo(PrixActuel):
         self.coordinator.config_entry.async_create_task(self.hass, self._relire())
 
     def _calculer_periode(self) -> str | None:
+        return self._periode_a(dt_util.now(grille.FUSEAU))
+
+    def _periode_a(self, instant: datetime) -> str | None:
         return grille.periode_courante(
             self._option,
-            dt_util.now(grille.FUSEAU).time(),
-            couleur=self._couleurs.get(self._jour_tempo),
-            plages_tempo_hc=self._plages_tempo,
+            instant.time(),
+            couleur=self._couleurs.get(grille.jour_tempo(instant)),
+            plages_tempo_hc=self._plages_hc,
         )
 
     @property
     def extra_restore_state_data(self) -> ExtraStoredData | None:
         return RestoredExtraData({"couleurs": {j.isoformat(): c for j, c in self._couleurs.items()}})
+
+
+class ProchainChangement(TarifKwhBase):
+    """Base des capteurs du prochain changement de prix, calculé par « Prix actuel »."""
+
+    def __init__(self, coordinator, entry, kva: str, cle: str, actuel: PrixActuel) -> None:
+        super().__init__(coordinator, entry, kva, cle)
+        self._attr_translation_key = cle
+        self._actuel = actuel
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(async_track_time_change(self.hass, self._minuit, second=0))
+        self._actuel.suiveurs.append(self.async_write_ha_state)
+        self.async_on_remove(lambda: self._actuel.suiveurs.remove(self.async_write_ha_state))
+
+
+class ProchainPrix(ProchainChangement):
+    _attr_native_unit_of_measurement = UNITE_PRIX
+    _attr_suggested_display_precision = 4
+
+    def __init__(self, coordinator, entry, kva: str, actuel: PrixActuel) -> None:
+        super().__init__(coordinator, entry, kva, "prochain_prix", actuel)
+
+    @property
+    def native_value(self) -> float | None:
+        return self._actuel.prochain_changement()[1]
+
+
+class HeureChangement(ProchainChangement):
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, coordinator, entry, kva: str, actuel: PrixActuel) -> None:
+        super().__init__(coordinator, entry, kva, "heure_changement", actuel)
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self._actuel.prochain_changement()[0]
