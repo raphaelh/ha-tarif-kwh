@@ -5,8 +5,9 @@ from __future__ import annotations
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
-from .const import CONF_OPTION, OPTIONS, reglages
+from .const import CONF_OPTION, DOMAIN, OPTIONS, reglages
 from .coordinator import TarifKwhCoordinator, stockage
 
 PLATFORMS = [Platform.SENSOR]
@@ -28,7 +29,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: TarifKwhConfigEntry) ->
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TarifKwhConfigEntry) -> None:
-    """Efface les caches de toutes les options : l'option a pu changer dans « Configurer »."""
+    """Efface les alertes, et les caches de toutes les options : elle a pu changer dans « Configurer »."""
+    for domaine, alerte in list(ir.async_get(hass).issues):
+        if domaine == DOMAIN:
+            ir.async_delete_issue(hass, DOMAIN, alerte)
     for option in OPTIONS:
         await stockage(hass, option).async_remove()
 

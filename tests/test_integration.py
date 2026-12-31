@@ -1231,6 +1231,27 @@ async def test_grille_proposee_appliquee_sauf_si_contestee(
     assert _etat(hass, entry, "prix_bleu_hc").state == attendu
 
 
+async def test_suppression_efface_les_alertes(hass, aioclient_mock, tempo_json, etat_site, freezer):
+    """Retirer l'intégration retire ses alertes de Réparations, pas celles des autres intégrations."""
+    from homeassistant.helpers import issue_registry as ir
+
+    ir.async_create_issue(
+        hass, "autre", "alerte", is_fixable=False, severity=ir.IssueSeverity.WARNING, translation_key="alerte"
+    )
+    freezer.move_to("2027-02-15T12:00:00+01:00")
+    etat_site["derniere_verification"] = "2027-01-15T05:17:00+00:00"
+    etat_site["options"]["tempo"]["publication"] = "bloquee"
+    aioclient_mock.get(URL, json=tempo_json)
+    entry = _entree()
+    await _installer(hass, entry)
+    assert _issues(hass) == {"donnees_anciennes", "publication_bloquee", "prix_perimes"}
+
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issues(hass) == set()
+    assert ir.async_get(hass).async_get_issue("autre", "alerte")
+
+
 async def test_alerte_publication_bloquee(hass, aioclient_mock, tempo_json, etat_site):
     etat_site["options"] = {"tempo": {"publication": "bloquee"}, "base": {"publication": "ok"}}
     aioclient_mock.get(URL, json=tempo_json)
