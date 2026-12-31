@@ -36,13 +36,15 @@ MESSAGES_REFUS = {
     "periodes_incompletes": "liste des périodes absente ou incomplète",
     "grille_actuelle": "grille actuelle : {refus}",
     "grille_prochaine": "grille prochaine : {refus}",
-    "pas_encore_en_vigueur": "grille actuelle pas encore en vigueur (date d'effet {date})",
+    "pas_encore_en_vigueur": "grille actuelle pas encore en vigueur (date d'effet {date_effet})",
     "grille_absente": "absente",
     "date_effet": "date d'effet absente ou illisible",
     "aucune_puissance": "aucune puissance",
     "prix_absents": "prix absents en {kva} kVA",
     "prix_invalide": "prix {periode} absent ou invalide en {kva} kVA",
     "montant_invalide": "{champ} invalide en {kva} kVA",
+    "lecture_impossible": "lecture de {url} impossible : {erreur}",
+    "fichier_inexploitable": "{url} inexploitable : {refus}",
 }
 
 
@@ -57,6 +59,14 @@ class Refus(str):
         refus.cle = cle
         refus.params = params
         return refus
+
+    def a_plat(self) -> tuple[str, dict[str, str]]:
+        """Clé et variables de la phrase complète : l'interface ne traduit pas un refus inséré dans un autre."""
+        interne = self.params.get("refus")
+        if not isinstance(interne, Refus):
+            return self.cle, self.params
+        cle, params = interne.a_plat()
+        return f"{self.cle}_{cle}", {**{k: v for k, v in self.params.items() if k != "refus"}, **params}
 
     def vers_json(self) -> dict[str, Any]:
         params = {k: v.vers_json() if isinstance(v, Refus) else v for k, v in self.params.items()}
@@ -92,7 +102,7 @@ def valider(data: Any, option: str, jour: date) -> Refus | None:
     if refus := _refus_grille(actuelle, option):
         return Refus("grille_actuelle", refus=refus)
     if _date_effet(actuelle) > jour:
-        return Refus("pas_encore_en_vigueur", date=actuelle["date_effet"])
+        return Refus("pas_encore_en_vigueur", date_effet=actuelle["date_effet"])
     if prochaine is not None and (refus := _refus_grille(prochaine, option)):
         return Refus("grille_prochaine", refus=refus)
     return None

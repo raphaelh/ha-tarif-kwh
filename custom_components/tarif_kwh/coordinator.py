@@ -94,7 +94,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "refus_detail": self._refus.vers_json() if isinstance(self._refus, grille.Refus) else None,
             }
         )
-        await self._signaler()
+        self._signaler()
         return data
 
     def grille_utilisable(self, jour: date) -> dict[str, Any] | None:
@@ -119,15 +119,15 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 etag = reponse.headers.get("ETag")
         except (aiohttp.ClientError, TimeoutError) as err:
             self._echec = str(err) or type(err).__name__
-            return self._repli(f"lecture de {self.url} impossible : {err}", err)
+            return await self._repli(grille.Refus("lecture_impossible", url=self.url, erreur=self._echec), err)
         except ValueError as err:
             self._refus = grille.Refus("json_invalide")
-            return self._repli(f"{self.url} inexploitable : {err}", err)
+            return await self._repli(grille.Refus("fichier_inexploitable", url=self.url, refus=str(err)), err)
 
         refus = grille.valider(data, self.option, dt_util.now(grille.FUSEAU).date())
         if refus:
             self._refus = refus
-            return self._repli(f"{self.url} inexploitable : {refus}")
+            return await self._repli(grille.Refus("fichier_inexploitable", url=self.url, refus=refus))
 
         self._cache = data
         self._etag = etag
@@ -177,7 +177,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Échéance dont la source n'a pas trouvé la grille : elle ne peut alors pas confirmer l'ancienne."""
         return self._etat_option.get("revision_manquante")
 
-    async def _signaler(self) -> None:
+    def _signaler(self) -> None:
         """Alertes dans Paramètres > Réparations : source plus vérifiée, grille illisible, publication bloquée."""
         verif = self.derniere_verification
         source_ancienne = bool(verif and dt_util.utcnow() - verif > SEUIL_DONNEES_ANCIENNES)
@@ -198,16 +198,18 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         lue = self.grille_lue_le
         injoignable = self._echec and lue and dt_util.utcnow() - lue > SEUIL_DONNEES_ANCIENNES
         if lue and (self._refus or (injoignable and not source_ancienne)):
-            raison = self.erreur_lecture
-            if isinstance(raison, grille.Refus):
-                raison = await traduire_refus(self.hass, raison)
+            # Une phrase complète par motif ; sinon (réseau, ancien cache), la raison est insérée telle quelle.
+            cle, params = "grille_illisible", {"raison": self.erreur_lecture}
+            if isinstance(self._refus, grille.Refus):
+                motif, params = self._refus.a_plat()
+                cle = f"grille_illisible_{motif}"
             ir.async_create_issue(
                 self.hass, DOMAIN, "grille_illisible", is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                translation_key="grille_illisible",
+                translation_key=cle,
                 translation_placeholders={
                     "date": dt_util.as_local(lue).date().isoformat(),
-                    "raison": raison,
                     "url": self.url,
+                    **params,
                 },
             )
         else:
@@ -215,8 +217,8 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.publication not in (None, "ok"):
             ir.async_create_issue(
                 self.hass, DOMAIN, "publication_bloquee", is_fixable=False, severity=ir.IssueSeverity.WARNING,
-                translation_key="publication_bloquee",
-                translation_placeholders={"option": self.libelle_option, "url": f"{URL_BASE}/etat.json"},
+                translation_key=f"publication_bloquee_{self.option}",
+                translation_placeholders={"url": f"{URL_BASE}/etat.json"},
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, "publication_bloquee")
@@ -233,7 +235,7 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             ir.async_delete_issue(self.hass, DOMAIN, "prix_perimes")
 
-    def _repli(self, message: str, cause: Exception | None = None) -> dict[str, Any]:
+    async def _repli(self, message: grille.Refus, cause: Exception | None = None) -> dict[str, Any]:
         """Garde la dernière version valable et réessaie dans une heure ; sans elle, l'échec est remonté."""
         if self._cache is not None:
             # Un seul avertissement par série d'échecs : les essais suivants sont en debug.
@@ -242,7 +244,14 @@ class TarifKwhCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._en_echec = True
             self.update_interval = INTERVALLE_REESSAI
             return self._cache
-        raise UpdateFailed(message) from cause
+        # Le texte sert à HA 2025.1, qui ne transmet pas la clé à l'interface.
+        cle, params = message.a_plat()
+        raise UpdateFailed(
+            await traduire_refus(self.hass, message),
+            translation_domain=DOMAIN,
+            translation_key=cle,
+            translation_placeholders=params,
+        ) from cause
 
 
 def _date(texte: Any):

@@ -213,13 +213,52 @@
         "name": "Prix Pointe"
       },
       "abonnement": {
-        "name": "Abonnement"
+        "name": "Abonnement",
+        "state_attributes": {
+          "abonnement_ttc_mensuel": {
+            "name": "Abonnement mensuel TTC"
+          },
+          "puissance_kva": {
+            "name": "Puissance souscrite (kVA)"
+          }
+        }
       },
       "date_effet": {
-        "name": "Date d'effet de la grille"
+        "name": "Date d'effet de la grille",
+        "state_attributes": {
+          "statut": {
+            "name": "Statut",
+            "state": {
+              "propose": "Proposée",
+              "en_vigueur": "En vigueur",
+              "confirme": "Confirmée"
+            }
+          },
+          "ttc_estime": {
+            "name": "TTC estimé"
+          }
+        }
       },
       "prix_actuel": {
-        "name": "Prix actuel"
+        "name": "Prix actuel",
+        "state_attributes": {
+          "periode": {
+            "name": "Période",
+            "state": {
+              "base": "Base",
+              "hp": "Heures pleines",
+              "hc": "Heures creuses",
+              "bleu_hc": "Bleu HC",
+              "bleu_hp": "Bleu HP",
+              "blanc_hc": "Blanc HC",
+              "blanc_hp": "Blanc HP",
+              "rouge_hc": "Rouge HC",
+              "rouge_hp": "Rouge HP",
+              "normal": "Normal",
+              "pointe": "Pointe"
+            }
+          }
+        }
       }
     }
   },
@@ -232,13 +271,97 @@
       "title": "Grille des prix illisible",
       "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : {raison}. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
     },
+    "grille_illisible_json_invalide": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : JSON invalide. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_pas_un_objet": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : le fichier n'est pas un objet JSON. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_schema_version": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : schema_version {version} non pris en charge. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_option_inattendue": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : option {recue} au lieu de {attendue}. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_periodes_incompletes": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : liste des périodes absente ou incomplète. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_pas_encore_en_vigueur": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle pas encore en vigueur (date d'effet {date_effet}). Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_grille_absente": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : absente. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_date_effet": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : date d'effet absente ou illisible. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_aucune_puissance": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : aucune puissance. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_prix_absents": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : prix absents en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_prix_invalide": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : prix {periode} absent ou invalide en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_actuelle_montant_invalide": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille actuelle : {champ} invalide en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_grille_absente": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : absente. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_date_effet": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : date d'effet absente ou illisible. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_aucune_puissance": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : aucune puissance. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_prix_absents": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : prix absents en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_prix_invalide": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : prix {periode} absent ou invalide en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "grille_illisible_grille_prochaine_montant_invalide": {
+      "title": "Grille des prix illisible",
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : grille prochaine : {champ} invalide en {kva} kVA. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
     "prix_perimes": {
       "title": "Prix du kWh inconnus depuis la révision des tarifs",
       "description": "Les tarifs sont en général révisés le {date}, et la source ({url}) n'a pas encore confirmé la grille en vigueur depuis. Les capteurs de prix sont « inconnus » plutôt que faux. L'intégration réessaie toutes les heures ; l'alerte disparaît d'elle-même dès que la grille est confirmée."
     },
-    "publication_bloquee": {
-      "title": "Publication des prix bloquée ({option})",
-      "description": "La source des prix a bloqué la publication de l'option « {option} » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+    "publication_bloquee_base": {
+      "title": "Publication des prix bloquée (Base)",
+      "description": "La source des prix a bloqué la publication de l'option « Base » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+    },
+    "publication_bloquee_hphc": {
+      "title": "Publication des prix bloquée (Heures pleines / creuses)",
+      "description": "La source des prix a bloqué la publication de l'option « Heures pleines / creuses » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+    },
+    "publication_bloquee_tempo": {
+      "title": "Publication des prix bloquée (Tempo)",
+      "description": "La source des prix a bloqué la publication de l'option « Tempo » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+    },
+    "publication_bloquee_ejp": {
+      "title": "Publication des prix bloquée (EJP)",
+      "description": "La source des prix a bloqué la publication de l'option « EJP » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
     }
   },
   "exceptions": {
@@ -264,7 +387,7 @@
       "message": "grille prochaine : {refus}"
     },
     "pas_encore_en_vigueur": {
-      "message": "grille actuelle pas encore en vigueur (date d'effet {date})"
+      "message": "grille actuelle pas encore en vigueur (date d'effet {date_effet})"
     },
     "grille_absente": {
       "message": "absente"
@@ -283,6 +406,63 @@
     },
     "montant_invalide": {
       "message": "{champ} invalide en {kva} kVA"
+    },
+    "lecture_impossible": {
+      "message": "lecture de {url} impossible : {erreur}"
+    },
+    "fichier_inexploitable": {
+      "message": "{url} inexploitable : {refus}"
+    },
+    "fichier_inexploitable_pas_un_objet": {
+      "message": "{url} inexploitable : le fichier n'est pas un objet JSON"
+    },
+    "fichier_inexploitable_schema_version": {
+      "message": "{url} inexploitable : schema_version {version} non pris en charge"
+    },
+    "fichier_inexploitable_option_inattendue": {
+      "message": "{url} inexploitable : option {recue} au lieu de {attendue}"
+    },
+    "fichier_inexploitable_periodes_incompletes": {
+      "message": "{url} inexploitable : liste des périodes absente ou incomplète"
+    },
+    "fichier_inexploitable_pas_encore_en_vigueur": {
+      "message": "{url} inexploitable : grille actuelle pas encore en vigueur (date d'effet {date_effet})"
+    },
+    "fichier_inexploitable_grille_actuelle_grille_absente": {
+      "message": "{url} inexploitable : grille actuelle : absente"
+    },
+    "fichier_inexploitable_grille_actuelle_date_effet": {
+      "message": "{url} inexploitable : grille actuelle : date d'effet absente ou illisible"
+    },
+    "fichier_inexploitable_grille_actuelle_aucune_puissance": {
+      "message": "{url} inexploitable : grille actuelle : aucune puissance"
+    },
+    "fichier_inexploitable_grille_actuelle_prix_absents": {
+      "message": "{url} inexploitable : grille actuelle : prix absents en {kva} kVA"
+    },
+    "fichier_inexploitable_grille_actuelle_prix_invalide": {
+      "message": "{url} inexploitable : grille actuelle : prix {periode} absent ou invalide en {kva} kVA"
+    },
+    "fichier_inexploitable_grille_actuelle_montant_invalide": {
+      "message": "{url} inexploitable : grille actuelle : {champ} invalide en {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_grille_absente": {
+      "message": "{url} inexploitable : grille prochaine : absente"
+    },
+    "fichier_inexploitable_grille_prochaine_date_effet": {
+      "message": "{url} inexploitable : grille prochaine : date d'effet absente ou illisible"
+    },
+    "fichier_inexploitable_grille_prochaine_aucune_puissance": {
+      "message": "{url} inexploitable : grille prochaine : aucune puissance"
+    },
+    "fichier_inexploitable_grille_prochaine_prix_absents": {
+      "message": "{url} inexploitable : grille prochaine : prix absents en {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_prix_invalide": {
+      "message": "{url} inexploitable : grille prochaine : prix {periode} absent ou invalide en {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_montant_invalide": {
+      "message": "{url} inexploitable : grille prochaine : {champ} invalide en {kva} kVA"
     }
   }
 }

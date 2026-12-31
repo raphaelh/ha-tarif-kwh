@@ -6,6 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import MAJOR_VERSION
 from homeassistant.core import State, SupportsResponse
 from homeassistant.data_entry_flow import InvalidData
 from homeassistant.exceptions import HomeAssistantError
@@ -1243,9 +1244,13 @@ async def test_alerte_publication_bloquee(hass, aioclient_mock, tempo_json, etat
 
 
 def _raison(hass):
+    return _alerte_illisible(hass).translation_placeholders
+
+
+def _alerte_illisible(hass):
     from homeassistant.helpers import issue_registry as ir
 
-    return ir.async_get(hass).async_get_issue(DOMAIN, "grille_illisible").translation_placeholders
+    return ir.async_get(hass).async_get_issue(DOMAIN, "grille_illisible")
 
 
 @pytest.mark.parametrize("reponse", [{"json": {"schema_version": 2}}, {"text": "<html>"}])
@@ -1261,7 +1266,7 @@ async def test_alerte_grille_refusee_immediate_puis_retablie(hass, aioclient_moc
     await entry.runtime_data.async_refresh()
     assert _issues(hass) == {"grille_illisible"}
     assert _raison(hass)["date"] == "2026-11-24"
-    assert _raison(hass)["raison"]
+    assert _alerte_illisible(hass).translation_key.startswith("grille_illisible_")
     assert entry.runtime_data.data == tempo_json
 
     # Une panne réseau ensuite, même après un redémarrage, n'efface pas le refus.
@@ -1323,6 +1328,7 @@ async def test_alerte_grille_injoignable_apres_7_jours(hass, aioclient_mock, tem
     await hass.async_block_till_done()
     assert _issues(hass) == {"grille_illisible"}
     assert _raison(hass)["date"] == "2026-11-24"
+    assert _alerte_illisible(hass).translation_key == "grille_illisible"  # raison donnée par la bibliothèque
     assert entry.runtime_data.data == tempo_json
 
     aioclient_mock.clear_requests()
@@ -1367,20 +1373,20 @@ async def test_textes_en_anglais(hass, aioclient_mock, hphc_json, etat_site):
     (appareil,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
     assert appareil.model == "Tarif Bleu Peak / off-peak - 6 kVA"
     bloquee = ir.async_get(hass).async_get_issue(DOMAIN, "publication_bloquee")
-    assert bloquee.translation_placeholders["option"] == "Peak / off-peak"
+    assert bloquee.translation_key == "publication_bloquee_hphc"
 
     hphc_json["actuelle"]["puissances"] = {}
     aioclient_mock.clear_requests()
     aioclient_mock.get(url, json=hphc_json)
     await entry.runtime_data.async_refresh()
-    assert _raison(hass)["raison"] == "current tariff: no power rating"
+    assert _alerte_illisible(hass).translation_key == "grille_illisible_grille_actuelle_aucune_puissance"
 
     # Après un redémarrage hors ligne, le motif gardé dans le cache est toujours traduit.
     aioclient_mock.clear_requests()
     aioclient_mock.get(url, exc=ClientError("coupé"))
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert _raison(hass)["raison"] == "current tariff: no power rating"
+    assert _alerte_illisible(hass).translation_key == "grille_illisible_grille_actuelle_aucune_puissance"
 
 
 async def test_noms_francais_inchanges(hass, aioclient_mock, tempo_json):
@@ -1400,3 +1406,55 @@ async def test_refus_du_cache_d_une_ancienne_version(hass, hass_storage, aioclie
     aioclient_mock.get(URL, status=404)
     await _installer(hass, _entree())
     assert _raison(hass)["raison"] == "aucune puissance"
+    assert _alerte_illisible(hass).translation_key == "grille_illisible"
+
+
+@pytest.mark.parametrize("panne", [True, False])
+async def test_erreur_de_demarrage_en_anglais(hass, aioclient_mock, tempo_json, panne):
+    """Première lecture en échec, sans cache : la raison affichée est traduite."""
+    hass.config.language = "en"
+    if panne:
+        aioclient_mock.get(URL, exc=ClientError("offline"))
+        raison = f"could not read {URL}: offline"
+        cle, params = "lecture_impossible", {"url": URL, "erreur": "offline"}
+    else:
+        tempo_json["actuelle"]["puissances"] = {}
+        aioclient_mock.get(URL, json=tempo_json)
+        raison = f"{URL} is unusable: current tariff: no power rating"
+        cle, params = "fichier_inexploitable_grille_actuelle_aucune_puissance", {"url": URL}
+    entry = _entree()
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert entry.reason == raison
+    if MAJOR_VERSION > 2025:  # HA 2025.1 ne transmet pas la clé : seul le texte y est affiché
+        assert entry.error_reason_translation_domain == DOMAIN
+        assert entry.error_reason_translation_key == cle
+        assert entry.error_reason_translation_placeholders == params
+
+
+async def test_json_invalide_au_demarrage(hass, aioclient_mock):
+    """Clé générique : le détail vient de la bibliothèque."""
+    hass.config.language = "en"
+    aioclient_mock.get(URL, text="{")
+    entry = _entree()
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.reason.startswith(f"{URL} is unusable: ")
+    if MAJOR_VERSION > 2025:
+        assert entry.error_reason_translation_key == "fichier_inexploitable"
+
+
+async def test_attributs_bruts_en_anglais(hass, aioclient_mock, hphc_json):
+    """Seul l'affichage est traduit : clés et valeurs restent celles des automatisations."""
+    hass.config.language = "en"
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/hphc.json", json=hphc_json)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Tarif kWh",
+        unique_id=DOMAIN,
+        data={"option": "hphc", "puissance": "6", "heures_creuses": "22:00-06:00"},
+    )
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").attributes["periode"] in ("hp", "hc")
+    assert _etat(hass, entry, "abonnement").attributes["puissance_kva"] == "6"
