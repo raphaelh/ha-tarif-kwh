@@ -4,6 +4,39 @@
       "prix": {
         "default": "mdi:currency-eur"
       },
+      "prix_base": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_hp": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_hc": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_bleu_hc": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_bleu_hp": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_blanc_hc": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_blanc_hp": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_rouge_hc": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_rouge_hp": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_normal": {
+        "default": "mdi:currency-eur"
+      },
+      "prix_pointe": {
+        "default": "mdi:currency-eur"
+      },
       "prix_actuel": {
         "default": "mdi:cash-clock"
       },

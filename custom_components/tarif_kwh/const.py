@@ -44,20 +44,6 @@ PUISSANCES = {
 }
 TOUTES_PUISSANCES = ("3", "6", "9", "12", "15", "18", "24", "30", "36")
 
-LIBELLES_PERIODES = {
-    "base": "Base",
-    "hp": "Heures pleines",
-    "hc": "Heures creuses",
-    "bleu_hc": "Bleu HC",
-    "bleu_hp": "Bleu HP",
-    "blanc_hc": "Blanc HC",
-    "blanc_hp": "Blanc HP",
-    "rouge_hc": "Rouge HC",
-    "rouge_hp": "Rouge HP",
-    "normal": "Normal",
-    "pointe": "Pointe",
-}
-
 # Durée quotidienne des heures creuses en HP/HC, la même pour tous les compteurs (règle Enedis / CRE).
 MINUTES_CREUSES_PAR_JOUR = 8 * 60
 

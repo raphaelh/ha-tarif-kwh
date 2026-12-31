@@ -41,11 +41,13 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: TarifKw
             "derniere_reussie": coordinator.last_update_success and erreur is None,
             "derniere_erreur": str(erreur) if erreur else None,
             "grille_lue_le": lue.isoformat() if lue else None,
+            "confirmee_le": coordinator.confirmee_le.isoformat() if coordinator.confirmee_le else None,
             "etag": coordinator._etag,
         },
         "source": {
             "derniere_verification": (etat := coordinator.etat or {}).get("derniere_verification"),
             "publication": coordinator.publication,
+            "revision_manquante": coordinator.revision_manquante,
             "sources_en_echec": etat.get("sources_en_echec"),
         },
         "donnees": {

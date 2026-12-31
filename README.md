@@ -39,7 +39,7 @@ pour l'option choisie (aucun pour Base), facultatif en Tempo et EJP, obligatoire
 | Réglage (option) | Sert à |
 |---|---|
 | Calendrier de RTE Tempo (Tempo) | Calculer le capteur *Prix actuel* en Tempo. Il est détecté et présélectionné ; aucune autre entité n'est acceptée (voir ci-dessous). Sans lui, pas de capteur *Prix actuel*. |
-| Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, pas de capteur *Prix actuel*. |
+| Entité « jour de pointe EJP » (EJP) | Suivre les 22 jours de pointe en EJP. États `on`/`off` ou `pointe`/`normal`. L'entité doit indiquer si le **jour calendaire en cours** est un jour de pointe, et ne basculer qu'à minuit (heure de Paris) ou après (pas dès l'annonce de la veille). Le prix « pointe » s'applique de 7 h à 1 h : la tranche 0 h-1 h suit le jour de pointe **de la veille**. Sans entité, pas de capteur *Prix actuel*. |
 | Heures creuses (HP/HC) | Calculer le capteur *Prix actuel* en HP/HC. Une ou deux plages, 8 heures par jour au total, identiques toute l'année ou différentes en été (1er avril au 31 octobre) et en hiver (1er novembre au 31 mars). Elles sont propres à votre compteur (Enedis), figurent sur votre facture et ne sont pas publiées : si Enedis les modifie, mettez-les à jour dans **Configurer**. |
 
 ### D'où viennent la couleur Tempo et les jours de pointe EJP ?
@@ -78,6 +78,8 @@ Dans Paramètres → **Réparations**, l'intégration signale :
 
 - **Prix du kWh peut-être plus à jour** : la source n'a pas été vérifiée depuis plus de 7 jours (elle l'est normalement
   deux fois par jour). Les capteurs gardent les prix de la dernière lecture, faux si les tarifs ont changé entre-temps.
+- **Prix du kWh inconnus depuis la révision des tarifs** : un 1er février ou un 1er août est passé sans que la source ait
+  confirmé la grille en vigueur (voir ci-dessous).
 - **Grille des prix illisible** : le fichier de votre option est refusé (format non pris en charge, contenu invalide :
   alerte immédiate) ou injoignable depuis plus de 7 jours. Les capteurs gardent les prix de la dernière lecture réussie.
 - **Publication des prix bloquée** : une nouvelle grille de votre option n'a pas passé les contrôles de la source.
@@ -90,6 +92,8 @@ Paramètres → Appareils et services → *Tarif kWh* → ⋮ → **Télécharge
 lecture et grilles reçues (dates d'effet, statut, puissances). À joindre à une [issue](https://github.com/raphaelh/ha-tarif-kwh/issues).
 
 ## Quand « Prix actuel » est `unknown`
+
+Les périodes et les dates d'effet suivent l'heure de Paris, même si Home Assistant est réglé sur un autre fuseau.
 
 Jamais un prix deviné : si une information manque, le capteur est `unknown` (dans le tableau Énergie, la
 consommation de l'intervalle est alors comptée au prochain prix connu).
@@ -104,6 +108,18 @@ du jour (ou de la veille) est relue dans l'**historique de l'enregistreur** de H
 enregistrés ce jour-là. Le capteur n'est sinon `unknown` que si aucune de ces sources ne donne de valeur : par exemple Home Assistant éteint toute
 la journée concernée, ou une entité jamais disponible ce jour-là.
 
+Le prix « normal » est certain, donc affiché même sans indicateur, de 1 h à 7 h, et hors de la saison des jours de pointe
+(1er novembre au 31 mars). Hors saison, il s'applique même si l'entité indique un jour de pointe.
+
+### Après une révision des tarifs
+
+Les tarifs sont en général révisés le 1er février et le 1er août. Si la nouvelle grille a été lue avant, elle s'applique à
+minuit. Sinon, **tous** les capteurs de prix et l'abonnement passent à `unknown`, jusqu'à ce que la source publie la nouvelle
+grille ou confirme l'ancienne (révision reportée, comme en août 2024). Si elle signale qu'elle n'a pas trouvé la nouvelle grille
+(`revision_manquante`), elle ne confirme rien. La lecture a alors lieu toutes les heures. Une
+grille encore « proposée » est aussi `unknown` si la source en bloque la publication. Un changement à une autre date
+(rare) n'est connu qu'une fois lu.
+
 ## Fonctionnement
 
 - Une **lecture par jour** de `https://raphaelh.github.io/tarif-kwh/<option>.json`, avec `If-None-Match` : tant que rien ne
@@ -112,7 +128,7 @@ la journée concernée, ou une entité jamais disponible ce jour-là.
   L'intégration choisit la grille **d'après la date d'effet, en local** : le changement du 1er août ou du 1er février
   s'applique à minuit pile, sans attendre une nouvelle lecture.
 - La dernière version valable est conservée (stockage de Home Assistant) : en cas de panne réseau, y compris au démarrage,
-  les prix restent ceux de la dernière lecture. Un nouvel essai a lieu toutes les heures jusqu'à la prochaine réussite.
+  les prix restent ceux de la dernière lecture, jusqu'à la prochaine révision des tarifs. Un nouvel essai a lieu toutes les heures jusqu'à la prochaine réussite.
 - Les prix TTC marqués `ttc_estime` dans les données sont calculés par le projet source (voir son README).
 
 ## Développement

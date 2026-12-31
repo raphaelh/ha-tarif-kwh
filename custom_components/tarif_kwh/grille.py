@@ -6,9 +6,13 @@ Ce module ne dépend d'aucun import Home Assistant pour pouvoir être testé seu
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
-from typing import Any
+from typing import Any, Self
+from zoneinfo import ZoneInfo
 
 SCHEMA_VERSION = 1
+
+# Périodes et dates d'effet suivent l'heure de Paris, quel que soit le fuseau de Home Assistant.
+FUSEAU = ZoneInfo("Europe/Paris")
 
 Plage = tuple[time, time]
 
@@ -23,51 +27,98 @@ PERIODES = {
 PRIX_MAX = 5  # EUR/kWh, borne du schéma de la source
 
 
-def valider(data: Any, option: str, jour: date) -> str | None:
+# Textes français des refus, identiques à la section « exceptions » des traductions.
+MESSAGES_REFUS = {
+    "json_invalide": "JSON invalide",
+    "pas_un_objet": "le fichier n'est pas un objet JSON",
+    "schema_version": "schema_version {version} non pris en charge",
+    "option_inattendue": "option {recue} au lieu de {attendue}",
+    "periodes_incompletes": "liste des périodes absente ou incomplète",
+    "grille_actuelle": "grille actuelle : {refus}",
+    "grille_prochaine": "grille prochaine : {refus}",
+    "pas_encore_en_vigueur": "grille actuelle pas encore en vigueur (date d'effet {date})",
+    "grille_absente": "absente",
+    "date_effet": "date d'effet absente ou illisible",
+    "aucune_puissance": "aucune puissance",
+    "prix_absents": "prix absents en {kva} kVA",
+    "prix_invalide": "prix {periode} absent ou invalide en {kva} kVA",
+    "montant_invalide": "{champ} invalide en {kva} kVA",
+}
+
+
+class Refus(str):
+    """Raison d'un refus : texte français (journaux, diagnostics), avec de quoi le traduire."""
+
+    cle: str
+    params: dict[str, str]
+
+    def __new__(cls, cle: str, **params: str) -> Self:
+        refus = super().__new__(cls, MESSAGES_REFUS[cle].format(**params))
+        refus.cle = cle
+        refus.params = params
+        return refus
+
+    def vers_json(self) -> dict[str, Any]:
+        params = {k: v.vers_json() if isinstance(v, Refus) else v for k, v in self.params.items()}
+        return {"cle": self.cle, "params": params}
+
+    @classmethod
+    def depuis_json(cls, brut: Any) -> Refus | None:
+        """Inverse de vers_json ; None si le contenu ne vient pas de cette version."""
+        try:
+            params = {
+                k: cls.depuis_json(v) if isinstance(v, dict) else v for k, v in brut["params"].items()
+            }
+            return cls(brut["cle"], **params)
+        except (AttributeError, KeyError, TypeError):
+            return None
+
+
+def valider(data: Any, option: str, jour: date) -> Refus | None:
     """Renvoie None si le fichier publié est exploitable à `jour`, sinon la raison du refus.
 
     Les champs inconnus sont acceptés : la source peut en ajouter sans changer schema_version.
     """
     if not isinstance(data, dict):
-        return "le fichier n'est pas un objet JSON"
+        return Refus("pas_un_objet")
     if data.get("schema_version") != SCHEMA_VERSION:
-        return f"schema_version {data.get('schema_version')!r} non pris en charge"
+        return Refus("schema_version", version=repr(data.get("schema_version")))
     if data.get("option") != option:
-        return f"option {data.get('option')!r} au lieu de {option!r}"
+        return Refus("option_inattendue", recue=repr(data.get("option")), attendue=repr(option))
     periodes = data.get("periodes")
     if not isinstance(periodes, list) or any(p not in periodes for p in PERIODES[option]):
-        return "liste des périodes absente ou incomplète"
+        return Refus("periodes_incompletes")
     actuelle, prochaine = data.get("actuelle"), data.get("prochaine")
     if refus := _refus_grille(actuelle, option):
-        return f"grille actuelle : {refus}"
+        return Refus("grille_actuelle", refus=refus)
     if _date_effet(actuelle) > jour:
-        return f"grille actuelle pas encore en vigueur (date d'effet {actuelle['date_effet']})"
+        return Refus("pas_encore_en_vigueur", date=actuelle["date_effet"])
     if prochaine is not None and (refus := _refus_grille(prochaine, option)):
-        return f"grille prochaine : {refus}"
+        return Refus("grille_prochaine", refus=refus)
     return None
 
 
-def _refus_grille(grille: Any, option: str) -> str | None:
+def _refus_grille(grille: Any, option: str) -> Refus | None:
     """Raison pour laquelle une grille est inexploitable, None si elle est complète."""
     if not isinstance(grille, dict):
-        return "absente"
+        return Refus("grille_absente")
     if _date_effet(grille) is None:
-        return "date d'effet absente ou illisible"
+        return Refus("date_effet")
     puissances = grille.get("puissances")
     if not isinstance(puissances, dict) or not puissances:
-        return "aucune puissance"
+        return Refus("aucune_puissance")
     for kva, p in puissances.items():
         prix = p.get("prix_ttc") if isinstance(p, dict) else None
         if not isinstance(prix, dict):
-            return f"prix absents en {kva} kVA"
+            return Refus("prix_absents", kva=kva)
         for periode in PERIODES[option]:
             valeur = prix.get(periode)
             if not _est_nombre(valeur) or not 0 < valeur <= PRIX_MAX:
-                return f"prix {periode} absent ou invalide en {kva} kVA"
+                return Refus("prix_invalide", periode=periode, kva=kva)
         for cle in ("abonnement_ttc", "abonnement_ttc_mensuel"):
             montant = p.get(cle)  # null : inconnu, prévu par la source
             if montant is not None and not (_est_nombre(montant) and montant >= 0):
-                return f"{cle} invalide en {kva} kVA"
+                return Refus("montant_invalide", champ=cle, kva=kva)
     return None
 
 
@@ -96,6 +147,26 @@ def grille_en_vigueur(data: dict[str, Any], jour: date) -> dict[str, Any] | None
     if appliquables:
         return max(appliquables, key=lambda x: x[0])[1]
     return None
+
+
+def derniere_revision(jour: date) -> date:
+    """Dernière date habituelle de révision des tarifs (1er février, 1er août), `jour` compris."""
+    if jour.month >= 8:
+        return date(jour.year, 8, 1)
+    return date(jour.year, 2, 1) if jour.month >= 2 else date(jour.year - 1, 8, 1)
+
+
+def grille_sure(grille: dict[str, Any], jour: date, confirmee_le: date | None, bloquee: bool) -> bool:
+    """Vrai si la grille en vigueur à `jour` n'est pas un prix deviné.
+
+    Une révision peut être reportée (août 2024) : une grille antérieure à la dernière révision reste
+    bonne si la source l'a confirmée depuis. Une grille encore « proposée » ne l'est plus si la
+    source en bloque la publication.
+    """
+    revision = derniere_revision(jour)
+    if _date_effet(grille) >= revision:
+        return not (bloquee and grille.get("statut") == "propose")
+    return confirmee_le is not None and confirmee_le >= revision
 
 
 def puissance(grille: dict[str, Any] | None, kva: str) -> dict[str, Any] | None:
@@ -163,7 +234,7 @@ def formater_plages(plages: list[Plage]) -> str:
 
 
 def est_hiver(jour: date) -> bool:
-    """Saison des heures creuses : hiver du 1er novembre au 31 mars, sinon été."""
+    """Hiver du 1er novembre au 31 mars, sinon été : saisons des heures creuses et des jours de pointe EJP."""
     return jour.month >= 11 or jour.month <= 3
 
 
@@ -179,10 +250,16 @@ _EMOJIS = {"🔵": "bleu", "⚪": "blanc", "🔴": "rouge"}
 _JOUR_TEMPO = "jour tempo "
 
 
+def _jour_debut(debut: str) -> date:
+    """Date à Paris d'un début d'événement : journée entière, ou instant avec son fuseau."""
+    instant = datetime.fromisoformat(debut)
+    return (instant.astimezone(FUSEAU) if instant.tzinfo else instant).date()
+
+
 def couleurs_calendrier(evenements: list[dict[str, Any]]) -> dict[date, str | None]:
     """Couleur Tempo par jour, d'après les événements d'un calendrier (celui de RTE Tempo).
 
-    Le jour est la date de début de l'événement. Son heure est ignorée : elle est absente
+    Le jour est la date de début de l'événement, à Paris. Son heure est ignorée : elle est absente
     (journées entières) ou décalée d'une heure les jours de changement d'heure.
     Textes reconnus : « Jour Tempo Rouge », « Rouge » ou 🔴, exactement ; les autres
     événements sont ignorés. None : couleur annoncée comme inconnue, ou contradictoire.
@@ -190,7 +267,7 @@ def couleurs_calendrier(evenements: list[dict[str, Any]]) -> dict[date, str | No
     lues: dict[date, set[str | None]] = {}
     for evenement in evenements:
         try:
-            jour = date.fromisoformat(evenement["start"][:10])
+            jour = _jour_debut(evenement["start"])
         except (KeyError, TypeError, ValueError):
             continue
         for champ in ("description", "summary"):
@@ -257,8 +334,11 @@ def periode_courante(
         suffixe = "hc" if dans_plages(heure, plages_tempo_hc) else "hp"
         return f"{couleur}_{suffixe}"
     if option == "ejp":
+        # Hors des heures de pointe, le prix est normal, jour de pointe ou non.
+        if plages_pointe and not dans_plages(heure, plages_pointe):
+            return "normal"
         # jour_pointe None : on ne sait pas si c'est un jour de pointe.
         if jour_pointe is None:
             return None
-        return "pointe" if jour_pointe and dans_plages(heure, plages_pointe or []) else "normal"
+        return "pointe" if jour_pointe and plages_pointe else "normal"
     return None

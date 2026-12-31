@@ -179,6 +179,39 @@
       "prix": {
         "name": "Price {periode}"
       },
+      "prix_base": {
+        "name": "Base price"
+      },
+      "prix_hp": {
+        "name": "Peak price"
+      },
+      "prix_hc": {
+        "name": "Off-peak price"
+      },
+      "prix_bleu_hc": {
+        "name": "Blue day off-peak price"
+      },
+      "prix_bleu_hp": {
+        "name": "Blue day peak price"
+      },
+      "prix_blanc_hc": {
+        "name": "White day off-peak price"
+      },
+      "prix_blanc_hp": {
+        "name": "White day peak price"
+      },
+      "prix_rouge_hc": {
+        "name": "Red day off-peak price"
+      },
+      "prix_rouge_hp": {
+        "name": "Red day peak price"
+      },
+      "prix_normal": {
+        "name": "Normal price"
+      },
+      "prix_pointe": {
+        "name": "Peak day price"
+      },
       "abonnement": {
         "name": "Subscription"
       },
@@ -193,15 +226,63 @@
   "issues": {
     "donnees_anciennes": {
       "title": "kWh prices may be out of date",
-      "description": "The price source ({url}) has not been checked since {date} ({jours} days). The sensors keep the prices from the last read: they are wrong if tariffs changed since then (usually on 1 February and 1 August). This alert clears itself once the source is up to date again."
+      "description": "The price source ({url}) has not been checked since {date} ({jours} days). The sensors keep the prices from the last read: they are wrong if tariffs changed since then. After 1 February or 1 August, they become unknown until the tariff is confirmed. This alert clears itself once the source is up to date again."
     },
     "grille_illisible": {
       "title": "Price file unreadable",
-      "description": "The price file ({url}) has not been read successfully since {date}. Reason: {raison}. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: {raison}. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "prix_perimes": {
+      "title": "kWh prices unknown since the tariff revision",
+      "description": "Tariffs are usually revised on {date}, and the source ({url}) has not yet confirmed the tariff in force since then. The price sensors are \"unknown\" rather than wrong. The integration retries every hour; this alert clears itself once the tariff is confirmed."
     },
     "publication_bloquee": {
       "title": "Price publication blocked ({option})",
-      "description": "The price source blocked publication of the \"{option}\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply. Details in {url}. This alert clears itself once publication resumes."
+      "description": "The price source blocked publication of the \"{option}\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
+    }
+  },
+  "exceptions": {
+    "json_invalide": {
+      "message": "invalid JSON"
+    },
+    "pas_un_objet": {
+      "message": "the file is not a JSON object"
+    },
+    "schema_version": {
+      "message": "schema_version {version} is not supported"
+    },
+    "option_inattendue": {
+      "message": "option {recue} instead of {attendue}"
+    },
+    "periodes_incompletes": {
+      "message": "list of periods missing or incomplete"
+    },
+    "grille_actuelle": {
+      "message": "current tariff: {refus}"
+    },
+    "grille_prochaine": {
+      "message": "next tariff: {refus}"
+    },
+    "pas_encore_en_vigueur": {
+      "message": "current tariff not in force yet (effective date {date})"
+    },
+    "grille_absente": {
+      "message": "missing"
+    },
+    "date_effet": {
+      "message": "effective date missing or unreadable"
+    },
+    "aucune_puissance": {
+      "message": "no power rating"
+    },
+    "prix_absents": {
+      "message": "prices missing for {kva} kVA"
+    },
+    "prix_invalide": {
+      "message": "price {periode} missing or invalid for {kva} kVA"
+    },
+    "montant_invalide": {
+      "message": "{champ} invalid for {kva} kVA"
     }
   }
 }

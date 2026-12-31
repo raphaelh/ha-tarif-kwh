@@ -179,6 +179,39 @@
       "prix": {
         "name": "Prix {periode}"
       },
+      "prix_base": {
+        "name": "Prix Base"
+      },
+      "prix_hp": {
+        "name": "Prix Heures pleines"
+      },
+      "prix_hc": {
+        "name": "Prix Heures creuses"
+      },
+      "prix_bleu_hc": {
+        "name": "Prix Bleu HC"
+      },
+      "prix_bleu_hp": {
+        "name": "Prix Bleu HP"
+      },
+      "prix_blanc_hc": {
+        "name": "Prix Blanc HC"
+      },
+      "prix_blanc_hp": {
+        "name": "Prix Blanc HP"
+      },
+      "prix_rouge_hc": {
+        "name": "Prix Rouge HC"
+      },
+      "prix_rouge_hp": {
+        "name": "Prix Rouge HP"
+      },
+      "prix_normal": {
+        "name": "Prix Normal"
+      },
+      "prix_pointe": {
+        "name": "Prix Pointe"
+      },
       "abonnement": {
         "name": "Abonnement"
       },
@@ -193,15 +226,63 @@
   "issues": {
     "donnees_anciennes": {
       "title": "Prix du kWh peut-être plus à jour",
-      "description": "La source des prix ({url}) n'a plus été vérifiée depuis le {date} ({jours} jours). Les capteurs gardent les prix de la dernière lecture : ils sont faux si les tarifs ont changé depuis (en général au 1er février et au 1er août). L'alerte disparaît d'elle-même dès que la source est de nouveau à jour."
+      "description": "La source des prix ({url}) n'a plus été vérifiée depuis le {date} ({jours} jours). Les capteurs gardent les prix de la dernière lecture : ils sont faux si les tarifs ont changé depuis. Après un 1er février ou un 1er août, ils deviennent inconnus tant que la grille n'est pas confirmée. L'alerte disparaît d'elle-même dès que la source est de nouveau à jour."
     },
     "grille_illisible": {
       "title": "Grille des prix illisible",
-      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : {raison}. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+      "description": "Le fichier des prix ({url}) n'a pas pu être lu correctement depuis le {date}. Raison : {raison}. Les capteurs gardent les prix de la dernière lecture réussie : ils sont faux si les tarifs ont changé depuis, et deviennent inconnus après un 1er février ou un 1er août. Vérifiez si une mise à jour de l'intégration est disponible. L'alerte disparaît d'elle-même dès que le fichier est de nouveau lisible."
+    },
+    "prix_perimes": {
+      "title": "Prix du kWh inconnus depuis la révision des tarifs",
+      "description": "Les tarifs sont en général révisés le {date}, et la source ({url}) n'a pas encore confirmé la grille en vigueur depuis. Les capteurs de prix sont « inconnus » plutôt que faux. L'intégration réessaie toutes les heures ; l'alerte disparaît d'elle-même dès que la grille est confirmée."
     },
     "publication_bloquee": {
       "title": "Publication des prix bloquée ({option})",
-      "description": "La source des prix a bloqué la publication de l'option « {option} » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+      "description": "La source des prix a bloqué la publication de l'option « {option} » : une nouvelle grille n'a pas passé ses contrôles. Les capteurs gardent la dernière grille validée, qui peut ne plus être en vigueur ; à la prochaine révision (1er février, 1er août), les prix deviennent inconnus. Détails dans {url}. L'alerte disparaît d'elle-même une fois la publication rétablie."
+    }
+  },
+  "exceptions": {
+    "json_invalide": {
+      "message": "JSON invalide"
+    },
+    "pas_un_objet": {
+      "message": "le fichier n'est pas un objet JSON"
+    },
+    "schema_version": {
+      "message": "schema_version {version} non pris en charge"
+    },
+    "option_inattendue": {
+      "message": "option {recue} au lieu de {attendue}"
+    },
+    "periodes_incompletes": {
+      "message": "liste des périodes absente ou incomplète"
+    },
+    "grille_actuelle": {
+      "message": "grille actuelle : {refus}"
+    },
+    "grille_prochaine": {
+      "message": "grille prochaine : {refus}"
+    },
+    "pas_encore_en_vigueur": {
+      "message": "grille actuelle pas encore en vigueur (date d'effet {date})"
+    },
+    "grille_absente": {
+      "message": "absente"
+    },
+    "date_effet": {
+      "message": "date d'effet absente ou illisible"
+    },
+    "aucune_puissance": {
+      "message": "aucune puissance"
+    },
+    "prix_absents": {
+      "message": "prix absents en {kva} kVA"
+    },
+    "prix_invalide": {
+      "message": "prix {periode} absent ou invalide en {kva} kVA"
+    },
+    "montant_invalide": {
+      "message": "{champ} invalide en {kva} kVA"
     }
   }
 }
