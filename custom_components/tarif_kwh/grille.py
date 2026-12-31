@@ -5,7 +5,8 @@ Ce module ne dépend d'aucun import Home Assistant pour pouvoir être testé seu
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta
+from collections.abc import Callable
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Self
 from zoneinfo import ZoneInfo
 
@@ -319,6 +320,29 @@ def fenetre_ejp(maintenant: datetime) -> tuple[date, datetime, datetime]:
     debut = datetime.combine(jour, time(0), tzinfo=maintenant.tzinfo)
     fin = datetime.combine(jour + timedelta(days=1), time(0), tzinfo=maintenant.tzinfo)
     return jour, debut, min(fin, maintenant)
+
+
+def prochain_changement(
+    maintenant: datetime, situation: Callable[[datetime], Any], plages: list[Plage]
+) -> datetime | None:
+    """Premier instant, dans les deux jours, où `situation` n'est plus celle de `maintenant`.
+
+    `situation` ne doit changer qu'à minuit, à une borne des `plages` ou à un changement d'heure
+    (entre 2h et 3h). Comparaisons en UTC : une heure locale peut exister deux fois, ou pas du tout.
+    """
+    heures = {time(0), time(2), time(3), *(borne for plage in plages for borne in plage)}
+    instants = {
+        datetime.combine(maintenant.date() + timedelta(days=j), heure, tzinfo=FUSEAU).replace(fold=fold).astimezone(UTC)
+        for j in range(3)
+        for heure in heures
+        for fold in (0, 1)
+    }
+    actuelle = situation(maintenant)
+    for instant in sorted(i for i in instants if i > maintenant.astimezone(UTC)):
+        local = instant.astimezone(FUSEAU)
+        if situation(local) != actuelle:
+            return local
+    return None
 
 
 def periode_courante(

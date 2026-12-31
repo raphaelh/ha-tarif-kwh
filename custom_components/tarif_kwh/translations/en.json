@@ -259,6 +259,12 @@
             }
           }
         }
+      },
+      "prochain_prix": {
+        "name": "Next price"
+      },
+      "heure_changement": {
+        "name": "Next price change"
       }
     }
   },

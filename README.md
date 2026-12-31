@@ -65,6 +65,8 @@ Un appareil *Tarif kWh* (un seul contrat) avec :
 - **Date d'effet de la grille** (désactivé par défaut) : avec le statut de la grille et `ttc_estime`.
 - **Prix actuel** (Base ; EJP avec une entité « jour de pointe » ; Tempo avec le calendrier de RTE Tempo ; HP/HC) : le prix du kWh à cet instant,
   utilisable comme « entité de prix » dans le tableau de bord **Énergie**.
+- **Heure du changement** et **Prochain prix** (HP/HC et Tempo, avec *Prix actuel*) : quand le prix du kWh changera, et son
+  nouveau montant. Voir [ci-dessous](#quand--prochain-prix--est-unknown) quand il n'est pas certain.
 
 ### Dans le tableau Énergie
 
@@ -110,6 +112,13 @@ la journée concernée, ou une entité jamais disponible ce jour-là.
 
 Le prix « normal » est certain, donc affiché même sans indicateur, de 1 h à 7 h, et hors de la saison des jours de pointe
 (1er novembre au 31 mars). Hors saison, il s'applique même si l'entité indique un jour de pointe.
+
+### Quand « Prochain prix » est `unknown`
+
+- En Tempo, de 22 h à 6 h, tant que la couleur du lendemain n'est pas publiée. L'heure du changement (6 h) reste connue.
+  De 6 h à 22 h, il ne l'est que si la couleur du jour n'a pas été lue, comme *Prix actuel*.
+- La veille au soir d'une révision des tarifs dont la nouvelle grille n'est pas connue : l'heure du changement est alors minuit.
+- En Tempo, si l'entité *Prix actuel* est désactivée : c'est elle qui lit les couleurs.
 
 ### Après une révision des tarifs
 
