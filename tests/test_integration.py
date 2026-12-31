@@ -413,6 +413,16 @@ async def test_prix_actuel_ejp_avec_entite(hass, aioclient_mock, ejp_json, freez
     assert float(_etat(hass, avec, "prix_actuel").state) == p12["normal"]
 
 
+async def test_statistiques_long_terme_prix_actuel_seulement(hass, aioclient_mock, ejp_json):
+    aioclient_mock.get("https://raphaelh.github.io/tarif-kwh/ejp.json", json=ejp_json)
+    hass.states.async_set("binary_sensor.ejp_pointe", "off")
+    entry = _ejp_avec_entite()
+    await _installer(hass, entry)
+    assert _etat(hass, entry, "prix_actuel").attributes.get("state_class") == "measurement"
+    # Les prix par période ne changent qu'aux révisions : pas de statistiques.
+    assert "state_class" not in _etat(hass, entry, "prix_normal").attributes
+
+
 def _ejp_avec_entite(**extra):
     return MockConfigEntry(
         domain=DOMAIN, title="Tarif kWh", unique_id=DOMAIN,

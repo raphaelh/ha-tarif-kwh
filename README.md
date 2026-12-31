@@ -64,7 +64,8 @@ Un appareil *Tarif kWh* (un seul contrat) avec :
 - **Abonnement** : TTC en `EUR/an` (attribut `abonnement_ttc_mensuel`).
 - **Date d'effet de la grille** (désactivé par défaut) : avec le statut de la grille et `ttc_estime`.
 - **Prix actuel** (Base ; EJP avec une entité « jour de pointe » ; Tempo avec le calendrier de RTE Tempo ; HP/HC) : le prix du kWh à cet instant,
-  utilisable comme « entité de prix » dans le tableau de bord **Énergie**.
+  utilisable comme « entité de prix » dans le tableau de bord **Énergie**. Home Assistant en conserve les statistiques
+  long terme ; la moyenne affichée est celle du prix dans le temps, pas le prix moyen payé.
 - **Heure du changement** et **Prochain prix** (HP/HC et Tempo, avec *Prix actuel*) : quand le prix du kWh changera, et son
   nouveau montant. Voir [ci-dessous](#quand--prochain-prix--est-unknown) quand il n'est pas certain.
 
