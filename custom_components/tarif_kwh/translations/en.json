@@ -213,13 +213,52 @@
         "name": "Peak day price"
       },
       "abonnement": {
-        "name": "Subscription"
+        "name": "Subscription",
+        "state_attributes": {
+          "abonnement_ttc_mensuel": {
+            "name": "Monthly subscription incl. tax"
+          },
+          "puissance_kva": {
+            "name": "Subscribed power (kVA)"
+          }
+        }
       },
       "date_effet": {
-        "name": "Tariff effective date"
+        "name": "Tariff effective date",
+        "state_attributes": {
+          "statut": {
+            "name": "Status",
+            "state": {
+              "propose": "Proposed",
+              "en_vigueur": "In force",
+              "confirme": "Confirmed"
+            }
+          },
+          "ttc_estime": {
+            "name": "Estimated price incl. tax"
+          }
+        }
       },
       "prix_actuel": {
-        "name": "Current price"
+        "name": "Current price",
+        "state_attributes": {
+          "periode": {
+            "name": "Period",
+            "state": {
+              "base": "Base",
+              "hp": "Peak",
+              "hc": "Off-peak",
+              "bleu_hc": "Blue day off-peak",
+              "bleu_hp": "Blue day peak",
+              "blanc_hc": "White day off-peak",
+              "blanc_hp": "White day peak",
+              "rouge_hc": "Red day off-peak",
+              "rouge_hp": "Red day peak",
+              "normal": "Normal",
+              "pointe": "Peak day"
+            }
+          }
+        }
       }
     }
   },
@@ -232,13 +271,97 @@
       "title": "Price file unreadable",
       "description": "The price file ({url}) has not been read successfully since {date}. Reason: {raison}. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
     },
+    "grille_illisible_json_invalide": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: invalid JSON. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_pas_un_objet": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: the file is not a JSON object. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_schema_version": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: schema_version {version} is not supported. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_option_inattendue": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: option {recue} instead of {attendue}. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_periodes_incompletes": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: list of periods missing or incomplete. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_pas_encore_en_vigueur": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff not in force yet (effective date {date_effet}). The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_grille_absente": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: missing. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_date_effet": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: effective date missing or unreadable. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_aucune_puissance": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: no power rating. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_prix_absents": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: prices missing for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_prix_invalide": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: price {periode} missing or invalid for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_actuelle_montant_invalide": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: current tariff: {champ} invalid for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_grille_absente": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: missing. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_date_effet": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: effective date missing or unreadable. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_aucune_puissance": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: no power rating. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_prix_absents": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: prices missing for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_prix_invalide": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: price {periode} missing or invalid for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
+    "grille_illisible_grille_prochaine_montant_invalide": {
+      "title": "Price file unreadable",
+      "description": "The price file ({url}) has not been read successfully since {date}. Reason: next tariff: {champ} invalid for {kva} kVA. The sensors keep the prices from the last successful read: they are wrong if tariffs changed since then, and become unknown after 1 February or 1 August. Check whether an update of the integration is available. This alert clears itself once the file is readable again."
+    },
     "prix_perimes": {
       "title": "kWh prices unknown since the tariff revision",
       "description": "Tariffs are usually revised on {date}, and the source ({url}) has not yet confirmed the tariff in force since then. The price sensors are \"unknown\" rather than wrong. The integration retries every hour; this alert clears itself once the tariff is confirmed."
     },
-    "publication_bloquee": {
-      "title": "Price publication blocked ({option})",
-      "description": "The price source blocked publication of the \"{option}\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
+    "publication_bloquee_base": {
+      "title": "Price publication blocked (Base)",
+      "description": "The price source blocked publication of the \"Base\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
+    },
+    "publication_bloquee_hphc": {
+      "title": "Price publication blocked (Peak / off-peak)",
+      "description": "The price source blocked publication of the \"Peak / off-peak\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
+    },
+    "publication_bloquee_tempo": {
+      "title": "Price publication blocked (Tempo)",
+      "description": "The price source blocked publication of the \"Tempo\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
+    },
+    "publication_bloquee_ejp": {
+      "title": "Price publication blocked (EJP)",
+      "description": "The price source blocked publication of the \"EJP\" option: a new tariff did not pass its checks. The sensors keep the last validated tariff, which may no longer apply; at the next revision (1 February, 1 August), prices become unknown. Details in {url}. This alert clears itself once publication resumes."
     }
   },
   "exceptions": {
@@ -264,7 +387,7 @@
       "message": "next tariff: {refus}"
     },
     "pas_encore_en_vigueur": {
-      "message": "current tariff not in force yet (effective date {date})"
+      "message": "current tariff not in force yet (effective date {date_effet})"
     },
     "grille_absente": {
       "message": "missing"
@@ -283,6 +406,63 @@
     },
     "montant_invalide": {
       "message": "{champ} invalid for {kva} kVA"
+    },
+    "lecture_impossible": {
+      "message": "could not read {url}: {erreur}"
+    },
+    "fichier_inexploitable": {
+      "message": "{url} is unusable: {refus}"
+    },
+    "fichier_inexploitable_pas_un_objet": {
+      "message": "{url} is unusable: the file is not a JSON object"
+    },
+    "fichier_inexploitable_schema_version": {
+      "message": "{url} is unusable: schema_version {version} is not supported"
+    },
+    "fichier_inexploitable_option_inattendue": {
+      "message": "{url} is unusable: option {recue} instead of {attendue}"
+    },
+    "fichier_inexploitable_periodes_incompletes": {
+      "message": "{url} is unusable: list of periods missing or incomplete"
+    },
+    "fichier_inexploitable_pas_encore_en_vigueur": {
+      "message": "{url} is unusable: current tariff not in force yet (effective date {date_effet})"
+    },
+    "fichier_inexploitable_grille_actuelle_grille_absente": {
+      "message": "{url} is unusable: current tariff: missing"
+    },
+    "fichier_inexploitable_grille_actuelle_date_effet": {
+      "message": "{url} is unusable: current tariff: effective date missing or unreadable"
+    },
+    "fichier_inexploitable_grille_actuelle_aucune_puissance": {
+      "message": "{url} is unusable: current tariff: no power rating"
+    },
+    "fichier_inexploitable_grille_actuelle_prix_absents": {
+      "message": "{url} is unusable: current tariff: prices missing for {kva} kVA"
+    },
+    "fichier_inexploitable_grille_actuelle_prix_invalide": {
+      "message": "{url} is unusable: current tariff: price {periode} missing or invalid for {kva} kVA"
+    },
+    "fichier_inexploitable_grille_actuelle_montant_invalide": {
+      "message": "{url} is unusable: current tariff: {champ} invalid for {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_grille_absente": {
+      "message": "{url} is unusable: next tariff: missing"
+    },
+    "fichier_inexploitable_grille_prochaine_date_effet": {
+      "message": "{url} is unusable: next tariff: effective date missing or unreadable"
+    },
+    "fichier_inexploitable_grille_prochaine_aucune_puissance": {
+      "message": "{url} is unusable: next tariff: no power rating"
+    },
+    "fichier_inexploitable_grille_prochaine_prix_absents": {
+      "message": "{url} is unusable: next tariff: prices missing for {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_prix_invalide": {
+      "message": "{url} is unusable: next tariff: price {periode} missing or invalid for {kva} kVA"
+    },
+    "fichier_inexploitable_grille_prochaine_montant_invalide": {
+      "message": "{url} is unusable: next tariff: {champ} invalid for {kva} kVA"
     }
   }
 }

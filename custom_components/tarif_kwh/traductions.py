@@ -1,4 +1,4 @@
-"""Textes traduits que Home Assistant ne traduit pas lui-même (valeurs insérées dans les alertes, modèle).
+"""Textes traduits que Home Assistant ne traduit pas lui-même (modèle de l'appareil, erreur de démarrage).
 
 Ils suivent la langue du serveur Home Assistant.
 """
