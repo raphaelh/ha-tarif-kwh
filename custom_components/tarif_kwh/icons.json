@@ -45,6 +45,12 @@
       },
       "date_effet": {
         "default": "mdi:calendar-start"
+      },
+      "prochain_prix": {
+        "default": "mdi:cash-fast"
+      },
+      "heure_changement": {
+        "default": "mdi:clock-end"
       }
     }
   }

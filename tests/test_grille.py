@@ -1,5 +1,5 @@
 import copy
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -318,3 +318,53 @@ def test_couleurs_calendrier_jamais_devinees(grille_mod):
     assert f([{"start": "2026-11-24", "summary": "Acheter du vin rouge"}, rouge]) == {jour: "rouge"}
     assert f([{"summary": "🔴"}, {"start": "demain", "summary": "🔴"}, {"start": "2026-11-24"}]) == {}
     assert f([]) == {}
+
+
+@pytest.mark.parametrize(
+    ("maintenant", "hc_ete", "hc_hiver", "attendu"),
+    [
+        ("2026-11-24T19:00+01:00", "22:00-06:00", None, "2026-11-24T22:00+01:00"),
+        ("2026-11-24T22:00+01:00", "22:00-06:00", None, "2026-11-25T06:00+01:00"),  # passe minuit
+        ("2026-11-24T06:30+01:00", "01:00-06:00, 13:00-16:00", None, "2026-11-24T13:00+01:00"),
+        ("2026-11-24T16:00+01:00", "01:00-06:00, 13:00-16:00", None, "2026-11-25T01:00+01:00"),
+        # Saisons : creuse à minuit en été seulement, puis en hiver seulement.
+        ("2026-10-31T23:00+01:00", "22:00-06:00", "01:00-09:00", "2026-11-01T00:00+01:00"),
+        ("2027-03-31T23:00+02:00", "01:00-09:00", "22:00-06:00", "2027-04-01T00:00+02:00"),
+        # Changements d'heure : 2h30 n'existe pas le 28 mars, et existe deux fois le 25 octobre.
+        ("2027-03-28T01:00+01:00", "18:30-02:30", None, "2027-03-28T03:00+02:00"),
+        ("2026-10-25T01:00+02:00", "18:30-02:30", None, "2026-10-25T02:30+02:00"),
+        ("2026-10-25T02:40+02:00", "18:30-02:30", None, "2026-10-25T02:00+01:00"),
+        ("2026-10-25T02:10+01:00", "18:30-02:30", None, "2026-10-25T02:30+01:00"),
+        ("2026-10-25T01:00+02:00", "22:00-06:00", None, "2026-10-25T06:00+01:00"),
+    ],
+)
+def test_prochain_changement_horaires(grille_mod, maintenant, hc_ete, hc_hiver, attendu):
+    ete = grille_mod.parse_plages(hc_ete)
+    hiver = grille_mod.parse_plages(hc_hiver) if hc_hiver else ete
+
+    def creuse(instant):
+        return grille_mod.dans_plages(instant.time(), hiver if grille_mod.est_hiver(instant.date()) else ete)
+
+    maintenant = datetime.fromisoformat(maintenant).astimezone(PARIS)
+    trouve = grille_mod.prochain_changement(maintenant, creuse, ete + hiver)
+    assert trouve.isoformat(timespec="minutes") == attendu
+    # Même réponse que l'horloge suivie minute par minute.
+    instant = maintenant.astimezone(UTC)
+    while creuse(instant.astimezone(PARIS)) == creuse(maintenant):
+        instant += timedelta(minutes=1)
+    assert trouve.astimezone(UTC) == instant
+
+
+@pytest.mark.parametrize("suivante", [{"hc": 0.2}, None])
+def test_prochain_changement_de_grille_a_minuit(grille_mod, suivante):
+    """Nouvelle grille, ou grille qui ne sera plus sûre (None) : le prix change à minuit."""
+    trouve = grille_mod.prochain_changement(
+        datetime(2027, 1, 31, 22, 30, tzinfo=PARIS),
+        lambda t: {"hc": 0.1} if t.date() < date(2027, 2, 1) else suivante,
+        grille_mod.parse_plages("22:00-06:00"),
+    )
+    assert trouve == datetime(2027, 2, 1, tzinfo=PARIS)
+
+
+def test_prochain_changement_aucun(grille_mod):
+    assert grille_mod.prochain_changement(datetime(2026, 11, 24, 12, tzinfo=PARIS), lambda t: "hp", []) is None
