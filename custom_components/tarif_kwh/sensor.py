@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
@@ -186,6 +186,7 @@ class PrixActuel(TarifKwhBase, RestoreEntity):
     """Prix TTC du kWh à l'instant, d'après l'heure (et la couleur Tempo ou le jour de pointe EJP)."""
 
     _attr_translation_key = "prix_actuel"
+    _attr_state_class = SensorStateClass.MEASUREMENT  # statistiques long terme
     _attr_native_unit_of_measurement = UNITE_PRIX
     _attr_suggested_display_precision = 4
 
