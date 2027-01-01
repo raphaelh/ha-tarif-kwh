@@ -17,16 +17,33 @@ Intégration Home Assistant (installable par [HACS](https://hacs.xyz)) qui expos
 > **Current price** sensor usable as the price entity of the **Energy** dashboard. Prices come from
 > [raphaelh/tarif-kwh](https://github.com/raphaelh/tarif-kwh) (official sources, checked twice a day), read once a day
 > and cached locally; a new tariff applies at midnight on its effective date. Setup: add this repository as a custom
-> repository in HACS (category *Integration*), install, restart, then add *Tarif kWh*. Pick the option and power, then
+> repository in the Marketplace (Home Assistant 2026.11+) or HACS (category *Integration*), install, restart if asked, then
+> add *Tarif kWh*. Pick the option and power, then
 > the one setting that option needs: RTE Tempo calendar (detected automatically), EJP peak-day entity, or your meter's off-peak hours
 > (one set for the whole year, or one for summer and one for winter). The interface is translated into English and
 > French. Unofficial project, no warranty.
 
 ## Installation
 
-1. HACS → ⋮ → **Dépôts personnalisés** → `https://github.com/raphaelh/ha-tarif-kwh`, catégorie **Intégration**.
-2. Installer **Tarif kWh**, redémarrer Home Assistant.
-3. Paramètres → Appareils et services → **Ajouter une intégration** → *Tarif kWh*.
+Depuis Home Assistant 2026.11, HACS est intégré sous le nom de **Marketplace** : il n'y a rien à installer avant. Sur une
+version plus ancienne, [HACS](https://hacs.xyz) doit déjà être installé. Le Marketplace demande de connecter un compte
+GitHub (gratuit) pour ajouter ce dépôt, qui n'est pas encore dans son catalogue : rouvrez ensuite le lien.
+
+1. Ouvrir le dépôt dans le Marketplace (ou HACS), puis installer **Tarif kWh** :
+
+   [![Ouvrir le dépôt dans le Marketplace ou HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=raphaelh&repository=ha-tarif-kwh&category=integration)
+
+2. Redémarrer Home Assistant (avec le Marketplace, seulement s'il le demande).
+3. Ajouter l'intégration :
+
+   [![Ajouter l'intégration Tarif kWh](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=tarif_kwh)
+
+Sans les boutons, ajouter le dépôt `https://github.com/raphaelh/ha-tarif-kwh`, catégorie **Intégration** :
+
+- **Marketplace** : Paramètres → Marketplace → **Ajouter grâce à un lien** ;
+- **HACS** : HACS → ⋮ → **Dépôts personnalisés**.
+
+Une fois *Tarif kWh* installé : Paramètres → Appareils et services → **Ajouter une intégration** → *Tarif kWh*.
 
 ## Configuration
 
